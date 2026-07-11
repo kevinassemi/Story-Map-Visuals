@@ -1,0 +1,21 @@
+{
+  "name": "story-map-visuals",
+  "version": "0.1.0",
+  "description": "Reusable engine + Claude skill for building cinematic, narrated story maps with data visualizations. Builds to self-contained HTML you can host anywhere.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "build:water": "node build/build.mjs water-abundance",
+    "serve": "node build/serve.mjs"
+  },
+  "keywords": ["story-map", "scrollytelling", "data-visualization", "narrated", "cinematic", "react", "svg", "claude-skill"],
+  "devDependencies": {
+    "@babel/core": "^7.24.0",
+    "@babel/preset-react": "^7.24.0",
+    "@fontsource/archivo": "^5.0.18",
+    "@fontsource/jetbrains-mono": "^5.0.20",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}

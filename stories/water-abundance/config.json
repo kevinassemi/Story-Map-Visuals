@@ -1,0 +1,18 @@
+{
+  "title": "Water Abundance in Our Time — Infrastructure Story Map",
+  "appGlobal": "WaterStoryApp",
+  "persistKey": "waterstory",
+  "background": "#050d16",
+  "gate": {
+    "kicker": "HILTON-ROMERO 2026 · WATER POLICY SERIES",
+    "title": "Water Abundance in Our Time",
+    "sub": "A cinematic tour of California's water future — narrated, chapter by chapter.",
+    "button": "Begin with sound",
+    "rotateNote": "↺ On a phone, turn it sideways for the full-screen view"
+  },
+  "ticket": {
+    "label": "Support",
+    "sublabel": "HILTON FOR GOVERNOR",
+    "url": "https://stevehiltonforgovernor.com/"
+  }
+}
