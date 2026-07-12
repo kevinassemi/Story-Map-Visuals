@@ -28,6 +28,16 @@ the voice was wrong costs real credits and time. Always preview first:
    your chapter timing and adjust the script or the timing before finalizing, not after.
 7. If no voice/TTS tool is available at all, say so plainly and offer text-only captions
    instead of silently skipping the feature.
+8. **In the multi-file build, add a local-file fallback.** The Narrator's primary path does
+   `fetch(seg.file).then(r => r.arrayBuffer())…` to decode into a Web Audio buffer. That `fetch()`
+   is blocked by the browser when the page itself was opened via `file://` (a plain
+   double-click) rather than served over http — a real failure mode a user hit in practice,
+   silently producing no narration at all with no visible error. Fix it in the `.catch()` of
+   that fetch chain by falling back to a plain `<audio>` element (`new Audio(); a.src = seg.file;
+   a.play()`) — media elements *are* allowed to load local relative files even when `fetch()`
+   isn't. The single-file build doesn't need this (its audio is inlined as `data:` URIs, which
+   `fetch()` can always read), but always include the fallback anyway since you can't predict
+   which build the user will open.
 
 If a voice can't be identified from an existing story (no doc/metadata trail, and you have no
 way to listen to audio yourself), don't guess — tell the user what you checked, then offer
@@ -37,11 +47,23 @@ preview samples the same way as above so *they* confirm the match.
 
 Three options — ask which one, don't default silently:
 
-**(a) Procedural ambient (recommended default when they want *something* but no strong
-preference).** No external asset, no licensing question, no per-generation cost, and it runs on
-the Web Audio hardware clock so it's unaffected by tab-visibility/rAF throttling. A minimal
-sustained pad with slow filter/gain LFOs reads as "cinematic documentary bed" without being
-distracting:
+**(a) Procedural ambient.** No external asset, no licensing question, no per-generation cost,
+and it runs on the Web Audio hardware clock so it's unaffected by tab-visibility/rAF
+throttling. **Important caveat, learned the hard way:** you cannot hear what you're building.
+A first attempt at this exact snippet (sustained chord + slow filter LFO) shipped in a real
+story and came back from the user as "remove the horrible horrible music" — it was technically
+correct (no errors, faded in/out fine) and still bad. Treat this as a rough, unverified draft
+every time, not a safe default:
+- Only add it if the user explicitly opts in to *some* music with no strong preference of their
+  own (don't offer it as *the* default when they haven't asked for music at all).
+- Tell them plainly, before they hear it, that you can't audition audio yourself and this is a
+  first pass they should expect to reject or ask you to remove.
+- If they say to remove it, remove the component entirely — don't just mute it or leave a dead
+  toggle button behind.
+- If they have any existing audio (even a song they like the vibe of, or a link to a reference
+  track), option (b) is safer than this one, precisely because a human chose it.
+
+A minimal sustained pad with slow filter/gain LFOs, if you do build it:
 
 ```jsx
 function AmbientScore() {

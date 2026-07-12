@@ -138,7 +138,10 @@ or the single `.html` to any static host (see `reference/deploy.md`).
   check whether it's restricted to a different pipeline (e.g. "game generation only"); several
   are. When in doubt, default to the procedural Web Audio approach in
   `reference/optional-features.md` — no licensing question, no per-generation cost, no
-  dependency on an external asset.
+  dependency on an external asset. But treat that procedural score as an unverified rough draft,
+  not a safe default — you cannot hear it, and a first attempt at exactly this pattern shipped
+  fine (no errors) and still came back rejected as unpleasant to actually listen to. Say so to
+  the user up front, and remove it cleanly (not just mute it) if asked.
 - **Voice: preview before you generate** — never generate a full narration set on a voice you
   haven't confirmed with the user. Sampling existing preset previews is free; regenerating nine
   chapters of narration in the wrong voice is not. See `reference/optional-features.md`.
