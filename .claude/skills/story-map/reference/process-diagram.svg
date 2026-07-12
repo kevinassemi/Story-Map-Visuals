@@ -1,0 +1,156 @@
+<svg width="960" height="1100" viewBox="0 0 960 1100" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+<title id="title">Story Map skill build process</title>
+<desc id="desc">Flowchart: gather the brief, source a real basemap, scaffold the story, author chapters and charts (weaving in optional features — interactive elements, admin edit mode, voiceover, music, spreadsheet data, narrative source links), then build, preview and verify, and deploy. A legend distinguishes core pipeline steps from optional ask-first features.</desc>
+<style>
+  svg { background: transparent; }
+  .box-core rect { fill: #eef1f5; stroke: #94a3b8; }
+  .box-core .t-title { fill: #1e293b; }
+  .box-core .t-sub { fill: #475569; }
+  .box-basemap rect { fill: #e3faf3; stroke: #0d9488; }
+  .box-basemap .t-title { fill: #0f766e; }
+  .box-basemap .t-sub { fill: #0d9488; }
+  .box-opt rect { fill: #fef3e2; stroke: #d97706; }
+  .box-opt .t-title { fill: #92400e; }
+  .box-opt .t-sub { fill: #b45309; }
+  .container-opt rect { fill: none; stroke: #cbd5e1; }
+  .t-label { fill: #64748b; }
+  .t-heading { fill: #0f172a; }
+  .t-footer { fill: #64748b; }
+  .arrow { stroke: #94a3b8; }
+  text { font-family: -apple-system, "Segoe UI", Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    .box-core rect { fill: #1e2530; stroke: #64748b; }
+    .box-core .t-title { fill: #e2e8f0; }
+    .box-core .t-sub { fill: #94a3b8; }
+    .box-basemap rect { fill: #063b34; stroke: #2dd4bf; }
+    .box-basemap .t-title { fill: #5eead4; }
+    .box-basemap .t-sub { fill: #2dd4bf; }
+    .box-opt rect { fill: #3a2a10; stroke: #f59e0b; }
+    .box-opt .t-title { fill: #fcd34d; }
+    .box-opt .t-sub { fill: #fbbf24; }
+    .container-opt rect { stroke: #475569; }
+    .t-label { fill: #94a3b8; }
+    .t-heading { fill: #e2e8f0; }
+    .t-footer { fill: #94a3b8; }
+    .arrow { stroke: #64748b; }
+  }
+</style>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" class="arrow" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<text x="480" y="36" text-anchor="middle" class="t-heading" font-size="24" font-weight="600">Story Map — build process</text>
+<text x="480" y="58" text-anchor="middle" class="t-label" font-size="13">what happens when you ask Claude to build a story map with this skill</text>
+
+<!-- main flow connectors (each spans exactly box-bottom -> next-box-top) -->
+<line x1="480" y1="154" x2="480" y2="184" class="arrow" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="248" x2="480" y2="278" class="arrow" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="342" x2="480" y2="372" class="arrow" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="436" x2="480" y2="466" class="arrow" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="688" x2="480" y2="718" class="arrow" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="782" x2="480" y2="812" class="arrow" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="876" x2="480" y2="906" class="arrow" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+<!-- 1. Gather the brief : y 90-154 -->
+<g class="box-core">
+  <rect x="200" y="90" width="560" height="64" rx="10" stroke-width="1.5"/>
+  <text x="480" y="112" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="16" font-weight="600">1. Gather the brief</text>
+  <text x="480" y="134" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="13">subject, map, chapters, data — and which optional features below</text>
+</g>
+
+<!-- 2. Real basemap (highlighted rule) : y 184-248 -->
+<g class="box-basemap">
+  <rect x="200" y="184" width="560" height="64" rx="10" stroke-width="1.5"/>
+  <text x="480" y="206" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="16" font-weight="600">2. Real basemap — always</text>
+  <text x="480" y="228" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="13">real satellite imagery, exact bbox match — never AI-generated</text>
+</g>
+
+<!-- 3. Scaffold : y 278-342 -->
+<g class="box-core">
+  <rect x="200" y="278" width="560" height="64" rx="10" stroke-width="1.5"/>
+  <text x="480" y="300" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="16" font-weight="600">3. Scaffold the story</text>
+  <text x="480" y="322" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="13">copy the template folder, edit config.json</text>
+</g>
+
+<!-- 4. Author chapters & charts : y 372-436 -->
+<g class="box-core">
+  <rect x="200" y="372" width="560" height="64" rx="10" stroke-width="1.5"/>
+  <text x="480" y="394" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="16" font-weight="600">4. Author chapters &amp; charts</text>
+  <text x="480" y="416" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="13">camera, dashboards, data viz against the engine</text>
+</g>
+
+<!-- Optional features container : y 466-688 -->
+<g class="container-opt">
+  <rect x="50" y="466" width="860" height="222" rx="16" stroke-width="1.5" stroke-dasharray="6 5"/>
+</g>
+<text x="74" y="494" dominant-baseline="central" class="t-label" font-size="12" font-weight="600" letter-spacing="0.04em">OPTIONAL — ASK FIRST, DON'T ASSUME</text>
+
+<!-- row 1 : y 506-572 -->
+<g class="box-opt">
+  <rect x="70" y="506" width="260" height="66" rx="10" stroke-width="1.5"/>
+  <text x="200" y="528" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="14.5" font-weight="600">Interactive</text>
+  <text x="200" y="550" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="12">toggles, sliders, expandable cards</text>
+</g>
+<g class="box-opt">
+  <rect x="350" y="506" width="260" height="66" rx="10" stroke-width="1.5"/>
+  <text x="480" y="528" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="14.5" font-weight="600">Admin edit mode</text>
+  <text x="480" y="550" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="12">password-gated, edit copy later</text>
+</g>
+<g class="box-opt">
+  <rect x="630" y="506" width="260" height="66" rx="10" stroke-width="1.5"/>
+  <text x="760" y="528" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="14.5" font-weight="600">Voiceover</text>
+  <text x="760" y="550" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="12">preview voices, then generate</text>
+</g>
+
+<!-- row 2 : y 586-652 -->
+<g class="box-opt">
+  <rect x="70" y="586" width="260" height="66" rx="10" stroke-width="1.5"/>
+  <text x="200" y="608" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="14.5" font-weight="600">Music</text>
+  <text x="200" y="630" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="12">procedural · uploaded · none</text>
+</g>
+<g class="box-opt">
+  <rect x="350" y="586" width="260" height="66" rx="10" stroke-width="1.5"/>
+  <text x="480" y="608" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="14.5" font-weight="600">Spreadsheet data</text>
+  <text x="480" y="630" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="12">read .xlsx / .csv directly</text>
+</g>
+<g class="box-opt">
+  <rect x="630" y="586" width="260" height="66" rx="10" stroke-width="1.5"/>
+  <text x="760" y="608" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="14.5" font-weight="600">Narrative source</text>
+  <text x="760" y="630" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="12">source-linked card buttons</text>
+</g>
+
+<!-- 5. Build : y 718-782 -->
+<g class="box-core">
+  <rect x="200" y="718" width="560" height="64" rx="10" stroke-width="1.5"/>
+  <text x="480" y="740" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="16" font-weight="600">5. Build</text>
+  <text x="480" y="762" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="13">node build/build.mjs → self-contained HTML + fast folder</text>
+</g>
+
+<!-- 6. Preview & verify : y 812-876 -->
+<g class="box-core">
+  <rect x="200" y="812" width="560" height="64" rx="10" stroke-width="1.5"/>
+  <text x="480" y="834" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="16" font-weight="600">6. Preview &amp; verify</text>
+  <text x="480" y="856" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="13">zero console errors, camera flies, mobile viewport checked</text>
+</g>
+
+<!-- 7. Deploy : y 906-970 -->
+<g class="box-core">
+  <rect x="200" y="906" width="560" height="64" rx="10" stroke-width="1.5"/>
+  <text x="480" y="928" text-anchor="middle" dominant-baseline="central" class="t-title" font-size="16" font-weight="600">7. Deploy</text>
+  <text x="480" y="950" text-anchor="middle" dominant-baseline="central" class="t-sub" font-size="13">any static host — Cloudflare Pages, GitHub Pages, Netlify, S3</text>
+</g>
+
+<!-- Legend : swatches y 1002-1018 -->
+<g class="box-core">
+  <rect x="270" y="1002" width="16" height="16" rx="4" stroke-width="1.5"/>
+</g>
+<text x="294" y="1010" dominant-baseline="central" class="t-label" font-size="12.5">core pipeline step</text>
+<g class="box-opt">
+  <rect x="470" y="1002" width="16" height="16" rx="4" stroke-width="1.5"/>
+</g>
+<text x="494" y="1010" dominant-baseline="central" class="t-label" font-size="12.5">optional — ask before building</text>
+
+<text x="480" y="1060" text-anchor="middle" class="t-footer" font-size="12.5">Full guide: SKILL.md · reference/basemap.md · reference/optional-features.md · reference/data-model.md · reference/chart-recipes.md</text>
+</svg>

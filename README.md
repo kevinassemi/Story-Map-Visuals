@@ -11,6 +11,8 @@ It ships with:
 
 The included example, **`water-abundance`**, is a fully narrated California water-infrastructure tour (9 chapters, satellite basemap, 11 voiceover tracks) — a working reference to copy from.
 
+![Story Map build process](.claude/skills/story-map/reference/process-diagram.svg)
+
 ---
 
 ## Quickstart
@@ -53,9 +55,14 @@ cp -r .claude/skills/story-map ~/.claude/skills/story-map     # macOS / Linux
 # Windows (PowerShell):  xcopy /E /I .claude\skills\story-map "$env:USERPROFILE\.claude\skills\story-map"
 ```
 
-The skill (`.claude/skills/story-map/SKILL.md`) guides the whole flow: gather the brief → scaffold `stories/<name>/` → author chapters and charts against the engine → add a basemap (and optional narration) → build, preview, deploy.
+The skill (`.claude/skills/story-map/SKILL.md`) guides the whole flow — see the diagram above,
+or in full at `.claude/skills/story-map/reference/process-diagram.svg`: gather the brief (including
+whether you want charts/diagrams, interactivity, a spreadsheet ingested, a narrative source cited
+per card, voiceover, music, or an admin edit mode) → scaffold `stories/<name>/` → source a
+**real** basemap (never AI-generated, see `reference/basemap.md`) → author chapters and charts
+against the engine → build, preview, deploy.
 
-Prefer to do it by hand? Copy `stories/water-abundance/` to `stories/<name>/`, edit `config.json`, replace `assets/basemap.jpg` (and `assets/audio/*.mp3` if you want voiceover), and rewrite `story.jsx`. The engine API and story structure are documented in **`.claude/skills/story-map/reference/data-model.md`**, and chart patterns in **`reference/chart-recipes.md`**.
+Prefer to do it by hand? Copy `stories/water-abundance/` to `stories/<name>/`, edit `config.json`, replace `assets/basemap.jpg` (and `assets/audio/*.mp3` if you want voiceover), and rewrite `story.jsx`. The engine API and story structure are documented in **`.claude/skills/story-map/reference/data-model.md`**, chart patterns in **`reference/chart-recipes.md`**, real-basemap sourcing in **`reference/basemap.md`**, and optional add-ons (voiceover preview workflow, music, admin edit mode, source-linked cards, spreadsheet ingestion, interactivity) in **`reference/optional-features.md`**.
 
 ---
 

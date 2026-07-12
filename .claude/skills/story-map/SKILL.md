@@ -14,8 +14,10 @@ description: >-
 # Story Map
 
 A guide to building a new story map in **this repo**. You (Claude) will gather a brief,
-scaffold a story folder, author the chapters + charts against the engine, add a basemap
-(and optional narration), then build, preview, and deploy.
+scaffold a story folder, author the chapters + charts against the engine, add a **real**
+basemap (never AI-generated — see Guardrails), and optionally wire up voiceover, background
+music, source-linked cards, an admin edit mode, or extra interactivity, then build, preview,
+and deploy. See `reference/process-diagram.svg` for a visual overview of this whole flow.
 
 Read `reference/data-model.md` (the engine API + story structure) and
 `reference/chart-recipes.md` (data-viz patterns) **before writing `story.jsx`**. The
@@ -23,16 +25,43 @@ example at `stories/water-abundance/` is the canonical, working template — cop
 
 ## 1. Gather the brief (ask only what's missing)
 
-Pin down, in one short exchange:
+Pin down, in one short exchange — skip any question the user has already answered:
 
 - **Subject & audience** — what story, for whom, and the single takeaway.
-- **The map** — what geography/space, and a **basemap image** (satellite, terrain, stylized, floor plan, board — anything). If none is supplied, propose one and note it must be provided or generated as `assets/basemap.jpg`.
-- **Stops / chapters** — the ordered places or beats the camera visits (5–12 works well). Each stop has a location on the map and a point to make.
-- **The data** — the specific metrics/numbers per chapter. Get real figures; note ranges as ranges. This is what the dashboards visualize — do not invent precise values.
-- **Voiceover?** — optional. If yes, one short narration line per chapter (audio is generated/recorded separately as `assets/audio/narration-<id>.mp3`).
+- **The map** — what geography/space. The basemap must be **real, georeferenced imagery** —
+  never an AI-generated or stylized image. `reference/basemap.md` has a free, no-API-key way
+  to fetch exact-bbox satellite imagery that lines up pixel-for-pixel with your vector overlays.
+- **Stops / chapters** — the ordered places or beats the camera visits (5–12 works well). Each
+  stop has a location on the map and a point to make.
+- **The data** — the specific metrics/numbers per chapter, and what charts/diagrams should
+  visualize them (bar comparison, trend line, before/after, head-to-head table, etc.). Get real
+  figures; note ranges as ranges — this is what the dashboards visualize, never invent precise
+  values. **Do they already have a spreadsheet** (`.xlsx`/`.csv`)? If so, read it directly (the
+  `xlsx` skill can help) instead of asking them to retype numbers.
+- **A narrative source?** — a document or website(s) of theirs the story should draw from? If
+  so, plan to cite it: give each chapter's dashboard a "Source →" link/button to that
+  document/site so every claim is one click from its origin. See
+  `reference/optional-features.md` → *Source-linked cards*.
+- **Interactive?** — the default (clickable chapter rail + clickable map pins that jump to a
+  chapter) is already interactive. Ask if they want more: a toggle that swaps a chart's
+  dataset, a scenario slider, expandable detail cards. See `reference/optional-features.md` →
+  *Interactive elements*.
+- **Voiceover?** — optional. If yes: **preview voices before generating anything.** Pull 3–5
+  preset-voice samples (free — these are existing preview clips, not new generations) and send
+  them to the user to pick from, *then* generate the real narration in that voice. Never
+  generate a full narration set on a guessed voice — redoing it costs real credits. Full
+  workflow and model choice in `reference/optional-features.md` → *Voiceover*.
+- **Background music?** — ask which of three: (a) a light procedural ambient bed (no external
+  asset, no licensing question, no generation cost — snippet in
+  `reference/optional-features.md` → *Music*), (b) a track the user uploads themselves, or
+  (c) none. Don't silently default to either silence or AI-generated music — see Guardrails.
+- **Admin edit mode?** — a password-gated mode that lets the user tweak card text/details later
+  without touching code, persisted to their browser. Optional — worth it for a story they'll
+  iterate on after launch, skip for a one-off. Pattern in `reference/optional-features.md` →
+  *Admin edit mode*.
 - **Branding** — title, the start-screen copy, and an optional call-to-action "ticket" (label + URL).
 
-If the request is vague, ask 2–3 sharp questions, then proceed.
+If the request is vague, ask 2–3 sharp questions covering the ones above that matter most, then proceed.
 
 ## 2. Scaffold the story
 
@@ -60,7 +89,8 @@ Structure a story as (see `reference/data-model.md` for full API):
 - **A `chapters`/`CH` array** — the single source of truth: `{ key, title, arrive (seconds), camera {x,y,scale}, ... }`. Everything (camera, rail, narration timing) keys off it.
 - **A `WorldLayer`** — the map: an `<image href="ca-basemap.jpg">` (the build rewrites this to your basemap) inside a `<g>` you pan/zoom via a per-time transform (the "flyover"). Add feature layers (routes, pins, regions) as SVG that fade/animate in by chapter.
 - **An `OverlayLayer`** — screen-space HUD + the per-chapter **dashboards** (KPI tiles, charts, infographics). Time-slice them with `<Sprite start={} end={}>` so each appears at its chapter.
-- **A `Narrator`** (optional voiceover) — copy the example's Narrator verbatim if you want audio; it already handles iOS unlock, the mute button, and Web-Audio playback. Provide one `NARRATION` entry per chapter pointing at `audio/narration-<id>.wav` (the build maps it to your `.mp3`).
+- **A `Narrator`** (optional voiceover) — copy the example's Narrator verbatim if you want audio; it already handles iOS unlock, the mute button, and Web-Audio playback. Provide one `NARRATION` entry per chapter pointing at `audio/narration-<id>.wav` (the build maps it to your `.mp3`). **Segment ids must match `\w+`** — letters, digits, underscore only, no hyphens — the build's substitution regex won't match a hyphenated id and will silently leave a broken path in the output. Generate the actual clips only after the user has picked a voice from previews (`reference/optional-features.md` → *Voiceover*).
+- **An `AmbientScore`** (optional background music) and/or an **admin edit mode** — both fully optional; patterns and copy-paste code in `reference/optional-features.md`.
 - **A `ChapterRail`** and the **`StartControl`** (copy from the example — `StartControl` exposes the "start from the beginning" hook the start screen uses).
 
 Keep the animation vocabulary: fade/scale sprites in with `Easing.easeOutCubic(clamp(localTime/dur,0,1))`, drive the camera with a parabolic zoom between `chapters[i].camera`, and animate flows with SVG `stroke-dashoffset`.
@@ -75,8 +105,14 @@ never fabricate a midpoint). KPI count-ups run on first view via `requestAnimati
 
 ## 5. Assets
 
-- `assets/basemap.jpg` — the map image (any resolution; it streams separately in the multi-file build).
-- `assets/audio/narration-<id>.mp3` — optional, one per chapter id in `NARRATION`. Generate TTS or record; encode to mono ~64 kbps MP3.
+- `assets/basemap.jpg` — **real, georeferenced imagery only** (see `reference/basemap.md` for a
+  free, no-API-key way to fetch exact-bbox satellite imagery). Any resolution; it streams
+  separately in the multi-file build.
+- `assets/audio/narration-<id>.mp3` — optional, one per chapter id in `NARRATION`. Preview
+  voices with the user before generating (`reference/optional-features.md`); encode to mono
+  ~64 kbps MP3. Ids: letters/digits/underscore only, no hyphens.
+- `assets/audio/<name>.mp3` — optional user-supplied background music, if they'd rather upload
+  their own track than use the procedural score or go without.
 
 ## 6. Build, preview, deploy
 
@@ -93,6 +129,19 @@ or the single `.html` to any static host (see `reference/deploy.md`).
 
 ## Guardrails
 
+- **Real basemap, always** — never generate a synthetic/AI basemap image. Source real
+  satellite/aerial imagery (or a real scan/photo the user supplies) and fetch it at the *exact*
+  bounding box your projection formula uses, so vector overlays (outlines, pins, routes) align
+  pixel-for-pixel with real terrain. An AI-generated "map-like" image has no coordinate reality
+  behind it, so overlays won't line up with it and it will read as fake. See `reference/basemap.md`.
+- **No AI music for standalone use, by default** — before using any music-generation tool,
+  check whether it's restricted to a different pipeline (e.g. "game generation only"); several
+  are. When in doubt, default to the procedural Web Audio approach in
+  `reference/optional-features.md` — no licensing question, no per-generation cost, no
+  dependency on an external asset.
+- **Voice: preview before you generate** — never generate a full narration set on a voice you
+  haven't confirmed with the user. Sampling existing preset previews is free; regenerating nine
+  chapters of narration in the wrong voice is not. See `reference/optional-features.md`.
 - **Data integrity** — use the source's real numbers; ranges stay ranges; label any editorial index as such. Never invent precise figures.
 - **Accessibility & contrast** — every chart gets direct labels + a table twin; respect `prefers-reduced-motion`.
 - **Mobile first-tap** — browsers block audio until one user gesture; that's what the start screen is. Don't promise "auto sound" without a tap.
