@@ -1,0 +1,13 @@
+{
+  "title": "Pipelines, Not Chokepoints — Bypassing the Strait of Hormuz",
+  "appGlobal": "HormuzStoryApp",
+  "persistKey": "hormuzstory",
+  "background": "#060b14",
+  "gate": {
+    "kicker": "OIL · GEOPOLITICS · INFRASTRUCTURE STORY MAP",
+    "title": "Pipelines, Not Chokepoints",
+    "sub": "~20 million barrels a day squeeze through the Strait of Hormuz. A cinematic tour of the pipelines racing to route around it — and the June 2025 shock that showed exactly why.",
+    "button": "Begin the flyover",
+    "rotateNote": "↺ On a phone, turn it sideways for the full-screen view"
+  }
+}
