@@ -139,41 +139,66 @@ const ARROWS = [
   'M ' + P(57.7,24.8).join(' ') + ' C ' + P(60.2,22.2).join(' ') + ' ' + P(62.8,18.6).join(' ') + ' ' + P(64.6,15).join(' '),
 ];
 
-// ── Chapters + camera ────────────────────────────────────────────────────────
-const DUR = 168;
+// ── Chapters (camera targets) + Director-driven timeline & camera ────────────
 const cam = (x, y, scale) => ({ x, y, scale });
-const CH = [
-  { key:'hormuz',   n:'01', short:'Hormuz',      arrive:13.5, leave:27,  camera:cam(1789,801,2.35) },
-  { key:'choke',    n:'02', short:'Chokepoints', arrive:31,   leave:44,  camera:cam(1165,1050,0.62) },
-  { key:'petro',    n:'03', short:'Petroline',   arrive:48,   leave:61,  camera:cam(1150,880,1.28) },
-  { key:'fujairah', n:'04', short:'Bypass Math', arrive:65,   leave:78,  camera:cam(1720,905,2.0) },
-  { key:'dormant',  n:'05', short:'Dormant',     arrive:82,   leave:95,  camera:cam(1010,470,1.12) },
-  { key:'proposed', n:'06', short:'Proposed',    arrive:99,   leave:112, camera:cam(960,560,1.0) },
-  { key:'blockade', n:'07', short:'Blockade',    arrive:116,  leave:130, camera:cam(1804,808,2.25) },
-  { key:'price',    n:'08', short:'Price Shock', arrive:134,  leave:148, camera:cam(1840,880,1.85) },
-  { key:'thesis',   n:'09', short:'The Thesis',  arrive:152,  leave:168, camera:cam(1150,880,0.52) },
+const BASECH = [
+  { key:'hormuz',   n:'01', short:'Hormuz',      camera:cam(1789,801,2.35) },
+  { key:'choke',    n:'02', short:'Chokepoints', camera:cam(1165,1050,0.62) },
+  { key:'petro',    n:'03', short:'Petroline',   camera:cam(1150,880,1.28) },
+  { key:'fujairah', n:'04', short:'Bypass Math', camera:cam(1720,905,2.0) },
+  { key:'dormant',  n:'05', short:'Dormant',     camera:cam(1010,470,1.12) },
+  { key:'proposed', n:'06', short:'Proposed',    camera:cam(960,560,1.0) },
+  { key:'blockade', n:'07', short:'Blockade',    camera:cam(1804,808,2.25) },
+  { key:'price',    n:'08', short:'Price Shock', camera:cam(1840,880,1.85) },
+  { key:'thesis',   n:'09', short:'The Thesis',  camera:cam(1150,880,0.52) },
 ];
 const INTRO = cam(1150, 900, 0.46);
-const chapterAt = (t) => { for (let i = CH.length-1; i >= 0; i--) if (t >= CH[i].arrive - 2) return CH[i]; return null; };
-const chIndex = (key) => CH.findIndex((c) => c.key === key);
-const arriveOf = (key) => CH[chIndex(key)].arrive;
+const FIRST_ARRIVE = 13.5;   // first chapter lands after the intro title
+
+// Director settings — live camera tuning, persisted per-browser.
+const DEFAULTS = { dwell: 13, travel: 4.2, pullback: 0.94 };
+const SET_KEY = 'hormuzstory:director';
+const loadSettings = () => { try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(SET_KEY) || '{}')) }; } catch (e) { return { ...DEFAULTS }; } };
+const clampSettings = (s) => ({
+  dwell: clamp(+s.dwell || DEFAULTS.dwell, 5, 26),
+  travel: clamp(+s.travel || DEFAULTS.travel, 1, 9),
+  pullback: clamp(+s.pullback || DEFAULTS.pullback, 0.6, 1),
+});
+
+function buildTimeline(s) {
+  const CHT = []; let t = FIRST_ARRIVE;
+  for (let i = 0; i < BASECH.length; i++) { const arrive = t, leave = t + s.dwell; CHT.push({ ...BASECH[i], arrive, leave }); t = leave + s.travel; }
+  return { CHT, DUR: CHT[CHT.length-1].leave + 3.2 };
+}
+const chapterAtIn = (CHT, t) => { for (let i = CHT.length-1; i >= 0; i--) if (t >= CHT[i].arrive - 2) return CHT[i]; return null; };
+const _find = (CHT, key) => CHT.find((c) => c.key === key) || CHT[0];
+const arriveOf = (CHT, key) => _find(CHT, key).arrive;
+const leaveOf  = (CHT, key) => _find(CHT, key).leave;
 
 const eo = Easing.easeOutCubic, ei = Easing.easeInCubic, eio = Easing.easeInOutCubic, lin = Easing.linear;
-const _cam = (() => {
+function buildCam(CHT, s) {
   const T = [], X = [], Y = [], S = [], E = [];
   const push = (t, c, e) => { T.push(t); X.push(c.x); Y.push(c.y); S.push(c.scale); E.push(e); };
   push(0, INTRO, eio);
-  for (let i = 0; i < CH.length; i++) {
-    const c = CH[i];
+  for (let i = 0; i < CHT.length; i++) {
+    const c = CHT[i];
     push(c.arrive, c.camera, lin);           // hold arrive→leave
-    push(c.leave, c.camera, ei);             // accelerate out
-    if (i < CH.length - 1) {
-      const nx = CH[i+1], mt = (c.leave + nx.arrive) / 2;
-      push(mt, cam((c.camera.x + nx.camera.x)/2, (c.camera.y + nx.camera.y)/2, Math.min(c.camera.scale, nx.camera.scale) * 0.6), eo);
+    push(c.leave, c.camera, ei);             // ease out toward the transition
+    if (i < CHT.length - 1) {
+      const nx = CHT[i+1], mt = (c.leave + nx.arrive) / 2;
+      // Gentle pull-back: never wider than the wider endpoint × pullback, and floored so
+      // the map never shrinks past the viewport (that floor kills the "bounce at the edge").
+      const base = Math.min(c.camera.scale, nx.camera.scale);
+      const dip = Math.max(0.46, base * s.pullback);
+      push(mt, cam((c.camera.x + nx.camera.x)/2, (c.camera.y + nx.camera.y)/2, dip), eo);
     }
   }
   return { x: interpolate(T, X, E), y: interpolate(T, Y, E), s: interpolate(T, S, E) };
-})();
+}
+
+// Director context — the live timeline, camera and settings for everyone below.
+const DirCtx = React.createContext(null);
+const useDir = () => React.useContext(DirCtx);
 
 // ── Static basemap (vector, memoized) ────────────────────────────────────────
 const MapBase = React.memo(function MapBase() {
@@ -284,16 +309,16 @@ function ChokeMark({ ck, t, big, alert }) {
 }
 
 // Blockade gate at Hormuz + shipping arrows
-function ShippingLayer({ t }) {
-  const tBlock = arriveOf('blockade'), tPrice = arriveOf('price');
+function ShippingLayer({ t, CHT }) {
+  const tBlock = arriveOf(CHT, 'blockade'), tPrice = arriveOf(CHT, 'price'), lPrice = leaveOf(CHT, 'price');
   const blocked = t >= tBlock - 0.6 && t < tPrice - 0.2;
   const moving = t >= tPrice - 0.2;
-  const arrowsOn = t >= arriveOf('hormuz') - 0.5;
+  const arrowsOn = t >= arriveOf(CHT, 'hormuz') - 0.5;
   const col = blocked ? RED : moving ? GRN : '#7fc4ff';
   const flow = blocked ? 0 : -(t * (moving ? 46 : 26)) % 30;
   const [hx, hy] = CHOKE.hormuz.p;
-  const showGate = t >= tBlock - 0.6 && t < CH[chIndex('price')].leave;
-  const gp = showGate ? clamp((t - (tBlock - 0.6)) / 0.8, 0, 1) * clamp((CH[chIndex('price')].leave - t) / 1.5, 0, 1) : 0;
+  const showGate = t >= tBlock - 0.6 && t < lPrice;
+  const gp = showGate ? clamp((t - (tBlock - 0.6)) / 0.8, 0, 1) * clamp((lPrice - t) / 1.5, 0, 1) : 0;
   const pulse = 0.5 + 0.5 * Math.sin(t * 5);
   return (
     <g>
@@ -320,14 +345,15 @@ function ShippingLayer({ t }) {
   );
 }
 
-function Features({ t }) {
+function Features({ t, CHT }) {
+  const aof = (k) => arriveOf(CHT, k);
   const A = {
-    petroline: arriveOf('petro') - 1, adcop: arriveOf('fujairah') - 1, ceyhan: arriveOf('dormant') - 1,
-    sumed: arriveOf('choke') - 1,
-    dormant: arriveOf('dormant') - 0.5, proposed: arriveOf('proposed') - 0.5, thesis: arriveOf('thesis') - 0.5,
+    petroline: aof('petro') - 1, adcop: aof('fujairah') - 1, ceyhan: aof('dormant') - 1,
+    sumed: aof('choke') - 1,
+    dormant: aof('dormant') - 0.5, proposed: aof('proposed') - 0.5, thesis: aof('thesis') - 0.5,
   };
-  const showChoke = t >= arriveOf('hormuz') - 1;
-  const inChoke = t >= arriveOf('choke') - 1 && t < arriveOf('petro') - 1;
+  const showChoke = t >= aof('hormuz') - 1;
+  const inChoke = t >= aof('choke') - 1 && t < aof('petro') - 1;
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position:'absolute', left:0, top:0, display:'block', overflow:'visible' }}>
       <defs>
@@ -340,7 +366,7 @@ function Features({ t }) {
       </defs>
 
       {/* Ports */}
-      {t >= arriveOf('petro') - 1 && PORT.map(([nm, lon, lat]) => { const [x,y]=P(lon,lat);
+      {t >= aof('petro') - 1 && PORT.map(([nm, lon, lat]) => { const [x,y]=P(lon,lat);
         return <g key={nm} transform={`translate(${x},${y})`}>
           <rect x={-4} y={-4} width={8} height={8} fill="#ffe4a3" stroke="rgba(6,11,20,0.7)" strokeWidth="1" transform="rotate(45)"/>
           <text x="8" y="4" fontFamily={F} fontWeight="600" fontSize="13" fill="#ffe9c2" stroke="rgba(6,11,20,0.8)" strokeWidth="2.6" paintOrder="stroke">{nm}</text>
@@ -373,7 +399,7 @@ function Features({ t }) {
       <PipeTag at={P(39.3,35.55)} text="KIRKUK–BANIYAS revival · ~2" color={AMB} appear={A.thesis} t={t} dy={-14}/>
 
       {/* Chokepoints */}
-      {showChoke && <ChokeMark ck={CHOKE.hormuz} t={t} big alert={t >= arriveOf('blockade') - 1 && t < arriveOf('price') - 0.2}/>}
+      {showChoke && <ChokeMark ck={CHOKE.hormuz} t={t} big alert={t >= aof('blockade') - 1 && t < aof('price') - 0.2}/>}
       {inChoke && <ChokeMark ck={CHOKE.suez} t={t}/>}
       {inChoke && <ChokeMark ck={CHOKE.babel} t={t} big/>}
       {(inChoke) && [CHOKE.suez, CHOKE.babel].map((ck) => { const [x,y]=ck.p;
@@ -389,20 +415,21 @@ function Features({ t }) {
           <text x="6" y="4" fontFamily={F} fontWeight="500" fontSize="12.5" fill="#dfeaf5" stroke="rgba(6,11,20,0.75)" strokeWidth="2.4" paintOrder="stroke" opacity="0.92">{nm}</text>
         </g>; })}
 
-      <ShippingLayer t={t}/>
+      <ShippingLayer t={t} CHT={CHT}/>
     </svg>
   );
 }
 
 function WorldLayer() {
   const t = useTime();
-  const x = _cam.x(t), y = _cam.y(t), s = _cam.s(t);
+  const { cam: C, CHT } = useDir();
+  const x = C.x(t), y = C.y(t), s = C.s(t);
   return (
     <div style={{ position:'absolute', inset:0, overflow:'hidden', background:'#060b14' }}>
       <div style={{ position:'absolute', left:0, top:0, width:W, height:H, transformOrigin:'0 0',
         transform:`translate(${960 - x*s}px, ${540 - y*s}px) scale(${s})` }}>
         <MapBase/>
-        <Features t={t}/>
+        <Features t={t} CHT={CHT}/>
       </div>
     </div>
   );
@@ -737,6 +764,8 @@ const SRC = {
   x: { label:'@DrJStrategy', url:'https://x.com/DrJStrategy' },
 };
 function OverlayLayer() {
+  const { CHT, DUR } = useDir();
+  const A = (k) => arriveOf(CHT, k), L = (k) => leaveOf(CHT, k);
   return (
     <div style={{ position:'absolute', inset:0, pointerEvents:'none' }}>
       <Sprite start={0} end={DUR}>
@@ -750,7 +779,7 @@ function OverlayLayer() {
         <div style={{ position:'absolute', left:104, top:220, maxWidth:840 }}><TitleBlock/></div>
       </Sprite>
 
-      <Sprite start={arriveOf('hormuz')+0.6} end={CH[0].leave}>
+      <Sprite start={A('hormuz')+0.6} end={L('hormuz')}>
         <Dash n="01" kicker="THE WORLD’S MOST IMPORTANT OIL ARTERY" title="Everything funnels through Hormuz" accent={CY}
           desc="A 21-nautical-mile gap between Iran and Oman. There is no wider, safer way out of the Persian Gulf."
           stats={[{v:'≈20',u:'mb/d',l:'oil through Hormuz (2024)',color:CY,count:{to:20,fmt:(v)=>'≈'+Math.round(v)}},
@@ -759,7 +788,7 @@ function OverlayLayer() {
           chart={<HormuzShare/>} sources={[SRC.eia, SRC.eiaLng]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('choke')+0.6} end={CH[1].leave}>
+      <Sprite start={A('choke')+0.6} end={L('choke')}>
         <Dash n="02" kicker="FOUR CHOKEPOINTS, ONE THAT DOMINATES" title="Hormuz has no Suez-style detour" accent={CY}
           desc="Suez has SUMED; the Red Sea has alternatives. Hormuz is in a class of its own — and it sits on Iran’s doorstep."
           stats={[{v:'≈20',u:'mb/d',l:'Strait of Hormuz',color:RED},
@@ -768,7 +797,7 @@ function OverlayLayer() {
           chart={<ChokeBars/>} sources={[SRC.eia]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('petro')+0.6} end={CH[2].leave}>
+      <Sprite start={A('petro')+0.6} end={L('petro')}>
         <Dash n="03" kicker="BYPASS #1 · SAUDI ARABIA" title="Petroline — straight to the Red Sea" accent={GRN}
           desc="Saudi Arabia’s East–West line carries crude from the Gulf fields at Abqaiq clear across the peninsula to Yanbu, skipping Hormuz entirely."
           stats={[{v:'5',u:'mb/d',l:'nameplate capacity',color:GRN,count:{to:5,fmt:(v)=>Math.round(v)}},
@@ -777,7 +806,7 @@ function OverlayLayer() {
           chart={<Dumbbell/>} sources={[SRC.gemEW]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('fujairah')+0.6} end={CH[3].leave}>
+      <Sprite start={A('fujairah')+0.6} end={L('fujairah')}>
         <Dash side="left" n="04" kicker="BYPASS #2 · UAE — AND THE HARD LIMIT" title="Fujairah helps. The math still doesn’t." accent={GRN}
           desc="ADNOC’s Habshan–Fujairah line reaches the Gulf of Oman outside Hormuz. Add every spare bypass barrel and you still cover a fraction of the flow."
           stats={[{v:'1.5',u:'mb/d',l:'Fujairah (ADCOP), →1.8 max',color:GRN},
@@ -786,7 +815,7 @@ function OverlayLayer() {
           chart={<BypassGap/>} sources={[SRC.gemADCOP, SRC.eia]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('dormant')+0.6} end={CH[4].leave}>
+      <Sprite start={A('dormant')+0.6} end={L('dormant')}>
         <Dash n="05" kicker="STRANDED STEEL" title="The pipelines that already exist — but sit idle" accent={RED}
           desc="Decades of war, sanctions and disputes left a web of dormant lines across Iraq, Syria and Saudi Arabia. Reviving them is the fastest path to real bypass capacity."
           stats={[{v:'~5.5',u:'mb/d',l:'dormant capacity on this map',color:RED},
@@ -795,7 +824,7 @@ function OverlayLayer() {
           chart={<DormantList/>} sources={[SRC.ceyhan]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('proposed')+0.6} end={CH[5].leave}>
+      <Sprite start={A('proposed')+0.6} end={L('proposed')}>
         <Dash n="06" kicker="THE NEW MAP · PROPOSED ROUTES" title="Building the way around Iran" accent={AMB}
           desc="Iraq has approved a Basra–Haditha trunk feeding three exits — to Turkey, to Syria’s coast, and south to Jordan’s Red Sea port at Aqaba. All bypass Hormuz."
           stats={[{v:'2.25',u:'mb/d',l:'Basra–Haditha trunk',color:AMB},
@@ -804,7 +833,7 @@ function OverlayLayer() {
           chart={<ProposedBars/>} sources={[SRC.basra]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('blockade')+0.6} end={CH[6].leave}>
+      <Sprite start={A('blockade')+0.6} end={L('blockade')}>
         <Dash side="left" n="07" kicker="JUNE 2025 · THE STRESS TEST" title="Iran threatens to close the strait" accent={RED}
           desc="After Israeli and U.S. strikes, Tehran’s parliament voted to shut Hormuz. Analysts warned of triple-digit oil. The market braced for a barrel it could not easily replace."
           stats={[{v:'12',u:'days',l:'of war, June 2025',color:RED,count:{to:12,fmt:(v)=>Math.round(v)}},
@@ -813,7 +842,7 @@ function OverlayLayer() {
           chart={<CrisisTimeline/>} sources={[SRC.cnn13, SRC.gs]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('price')+0.6} end={CH[7].leave}>
+      <Sprite start={A('price')+0.6} end={L('price')}>
         <Dash n="08" kicker="THE SPIKE — AND THE SNAP-BACK" title="Oil surged, then gave it all back" accent={AMB}
           desc="Brent leapt from ~$69 to an intraday ~$81 — its highest since January. Then Iran’s response proved contained, tankers kept moving, and the premium vanished."
           stats={[{v:'~$81',l:'Brent peak · Jun 23',color:AMB},
@@ -822,7 +851,7 @@ function OverlayLayer() {
           chart={<PriceChart/>} sources={[SRC.cnn24, SRC.gs]}/>
       </Sprite>
 
-      <Sprite start={arriveOf('thesis')+0.6} end={DUR-0.2}>
+      <Sprite start={A('thesis')+0.6} end={DUR-0.2}>
         <Dash n="09" kicker="THE TAKEAWAY" title="Whoever owns the pipes, owns the leverage" accent={CY} width={720}
           desc="The June 2025 scare made the case for itself: a strait that can be threatened is leverage for Iran. Route the oil overland through friendly ground, and that leverage — and the risk premium — quietly drains away."
           stats={[{v:'Iraq',l:'Turkey · Syria · Jordan — the new corridors',color:INK},
@@ -837,11 +866,12 @@ function OverlayLayer() {
 // ── Chapter rail ─────────────────────────────────────────────────────────────
 function ChapterRail() {
   const { time, setTime, setPlaying } = useTimeline();
-  const cur = chapterAt(time);
+  const { CHT } = useDir();
+  const cur = chapterAtIn(CHT, time);
   return (
     <div style={{ position:'absolute', bottom:18, left:'50%', transform:'translateX(-50%)', display:'flex', gap:6,
       padding:'8px 11px', background:'rgba(6,12,22,0.86)', border:'1px solid rgba(120,190,255,0.2)', borderRadius:14, zIndex:30, maxWidth:'94vw', flexWrap:'wrap', justifyContent:'center' }}>
-      {CH.map((c) => { const active = cur && cur.key === c.key;
+      {CHT.map((c) => { const active = cur && cur.key === c.key;
         return (
           <button key={c.key} onClick={() => { setTime(c.arrive + 0.15); setPlaying(true); }}
             style={{ display:'flex', gap:7, alignItems:'center', padding:'7px 12px', borderRadius:9, cursor:'pointer',
@@ -854,8 +884,67 @@ function ChapterRail() {
   );
 }
 
+// ── Director panel — live camera controls (the "EDIT" feature) ───────────────
+function DirectorPanel() {
+  const { settings, setSettings, DUR } = useDir();
+  const { setTime, setPlaying } = useTimeline();
+  const [open, setOpen] = React.useState(false);
+  const upd = (patch) => setSettings((s) => clampSettings({ ...s, ...patch }));
+  const mins = Math.floor(DUR / 60), secs = Math.round(DUR % 60);
+  const zoomOut = Math.round((1 - settings.pullback) * 100);
+  const tune = (sz) => (
+    <svg width={sz} height={sz} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/>
+      <circle cx="9" cy="8" r="2.6" fill="currentColor"/><circle cx="15" cy="16" r="2.6" fill="currentColor"/>
+    </svg>
+  );
+  const slider = (kb, labelTxt, min, max, step, val, disp, onCh, hint) => (
+    <div style={{ marginBottom:13 }} key={kb}>
+      <div style={{ display:'flex', justifyContent:'space-between', fontFamily:F, fontSize:13, color:INK, marginBottom:5 }}>
+        <span>{labelTxt}</span><span style={{ fontFamily:MO, color:CY }}>{disp}</span>
+      </div>
+      <input type="range" min={min} max={max} step={step} value={val}
+        onChange={(e) => onCh(parseFloat(e.target.value))}
+        style={{ width:'100%', accentColor:CY, cursor:'pointer' }}/>
+      {hint && <div style={{ fontFamily:MO, fontSize:10, color:DIM, marginTop:2 }}>{hint}</div>}
+    </div>
+  );
+  const btn = (primary) => ({ flex:1, fontFamily:F, fontWeight:700, fontSize:13, color: primary ? '#05131f' : INK,
+    background: primary ? CY : 'rgba(255,255,255,0.06)', border: primary ? 'none' : `1px solid ${BRD}`, borderRadius:8, padding:'9px 10px', cursor:'pointer' });
+  return (
+    <div style={{ position:'absolute', left:22, bottom:74, zIndex:40, pointerEvents:'auto' }}>
+      {open && (
+        <div style={{ position:'absolute', left:0, bottom:52, width:294, background:CARD, border:`1.5px solid ${BRD}`,
+          borderRadius:14, padding:'16px 18px', boxShadow:'0 20px 60px rgba(0,0,0,0.6)' }}>
+          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
+            <span style={{ fontFamily:MO, fontSize:12.5, letterSpacing:'0.08em', color:CY }}>DIRECTOR · CAMERA</span>
+            <span style={{ fontFamily:MO, fontSize:11.5, color:DIM }}>run ~{mins}:{String(secs).padStart(2,'0')}</span>
+          </div>
+          {slider('dwell', 'Time on each chapter', 5, 26, 0.5, settings.dwell, settings.dwell.toFixed(1)+'s',
+            (v) => upd({ dwell: v }), 'how long the camera holds on each box')}
+          {slider('travel', 'Transition time', 1, 9, 0.1, settings.travel, settings.travel.toFixed(1)+'s',
+            (v) => upd({ travel: v }), 'shorter = faster zoom between chapters')}
+          {slider('pullback', 'Zoom-out between chapters', 0, 40, 2, zoomOut, zoomOut+'%',
+            (v) => upd({ pullback: 1 - v/100 }), 'how far it pulls back · 0% = pure glide, no bounce')}
+          <div style={{ display:'flex', gap:8, marginTop:4 }}>
+            <button onClick={() => { setTime(0); setPlaying(true); }} style={btn(true)}>▶ From start</button>
+            <button onClick={() => setSettings({ ...DEFAULTS })} style={btn(false)}>Reset</button>
+          </div>
+          <div style={{ fontFamily:MO, fontSize:10, color:DIM, marginTop:10 }}>Saved to this browser.</div>
+        </div>
+      )}
+      <button onClick={() => setOpen((o) => !o)} title="Edit — camera controls"
+        style={{ display:'flex', gap:8, alignItems:'center', fontFamily:MO, fontWeight:700, fontSize:12.5, letterSpacing:'0.06em',
+          color: open ? '#05131f' : SUB, background: open ? CY : 'rgba(6,12,22,0.85)', border: open ? 'none' : `1px solid ${BRD}`,
+          borderRadius:10, padding:'10px 14px', cursor:'pointer' }}>
+        {tune(15)} EDIT
+      </button>
+    </div>
+  );
+}
+
 function ScreenLabel({ children }) {
-  const t = useTime(); const ch = chapterAt(t);
+  const t = useTime(); const { CHT } = useDir(); const ch = chapterAtIn(CHT, t);
   const l = `t=${Math.floor(t)}s${ch ? ' · CH '+ch.n+' '+ch.short : ' · intro'}`;
   return <div data-screen-label={l} style={{ position:'absolute', inset:0 }}>{children}</div>;
 }
@@ -873,15 +962,23 @@ function StartControl() {
 function HormuzStoryApp(props) {
   const autoplay = !(props.autoplay === false || props.autoplay === 'false');
   const showRail = !(props.showRail === false || props.showRail === 'false');
+  const [settings, setSettings] = React.useState(loadSettings);
+  React.useEffect(() => { try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {} }, [settings]);
+  const { CHT, DUR } = React.useMemo(() => buildTimeline(settings), [settings]);
+  const camI = React.useMemo(() => buildCam(CHT, settings), [CHT, settings]);
+  const dir = React.useMemo(() => ({ CHT, DUR, cam: camI, settings, setSettings }), [CHT, DUR, camI, settings]);
   return (
-    <Stage width={1920} height={1080} duration={DUR} background="#060b14" persistKey="hormuzstory" autoplay={autoplay} loop>
-      <ScreenLabel>
-        <WorldLayer/>
-        <OverlayLayer/>
-        {showRail && <ChapterRail/>}
-        <StartControl/>
-      </ScreenLabel>
-    </Stage>
+    <DirCtx.Provider value={dir}>
+      <Stage width={1920} height={1080} duration={DUR} background="#060b14" persistKey="hormuzstory" autoplay={autoplay} loop>
+        <ScreenLabel>
+          <WorldLayer/>
+          <OverlayLayer/>
+          {showRail && <ChapterRail/>}
+          <DirectorPanel/>
+          <StartControl/>
+        </ScreenLabel>
+      </Stage>
+    </DirCtx.Provider>
   );
 }
 window.HormuzStoryApp = HormuzStoryApp;
