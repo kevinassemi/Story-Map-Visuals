@@ -141,13 +141,16 @@ const ARROWS = [
 
 // ── Chapters (camera targets) + Director-driven timeline & camera ────────────
 const cam = (x, y, scale) => ({ x, y, scale });
+// Right-card chapters (02/03/06) aim east of their subject so the Dash card
+// (content-box: 690 + 2*30 padding + 2*1.5 border = 753 wide → left edge at stage
+// x ≈ 1115) never covers the key feature: Hormuz mark, Abqaiq/Petroline, Basra trunk.
 const BASECH = [
   { key:'hormuz',   n:'01', short:'Hormuz',      camera:cam(1789,801,2.35) },
-  { key:'choke',    n:'02', short:'Chokepoints', camera:cam(1165,1050,0.62) },
-  { key:'petro',    n:'03', short:'Petroline',   camera:cam(1150,880,1.28) },
+  { key:'choke',    n:'02', short:'Chokepoints', camera:cam(1650,1050,0.62) },
+  { key:'petro',    n:'03', short:'Petroline',   camera:cam(1380,880,1.28) },
   { key:'fujairah', n:'04', short:'Bypass Math', camera:cam(1720,905,2.0) },
   { key:'dormant',  n:'05', short:'Dormant',     camera:cam(1010,470,1.12) },
-  { key:'proposed', n:'06', short:'Proposed',    camera:cam(960,560,1.0) },
+  { key:'proposed', n:'06', short:'Proposed',    camera:cam(1250,560,1.0) },
   { key:'blockade', n:'07', short:'Blockade',    camera:cam(1804,808,2.25) },
   { key:'price',    n:'08', short:'Price Shock', camera:cam(1840,880,1.85) },
   { key:'thesis',   n:'09', short:'The Thesis',  camera:cam(1150,880,0.52) },
@@ -158,11 +161,12 @@ const FIRST_ARRIVE = 13.5;   // first chapter lands after the intro title
 // Director settings — live camera tuning, persisted per-browser.
 const DEFAULTS = { dwell: 13, travel: 4.2, pullback: 0.94 };
 const SET_KEY = 'hormuzstory:director';
-const loadSettings = () => { try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(SET_KEY) || '{}')) }; } catch (e) { return { ...DEFAULTS }; } };
+const loadSettings = () => { try { return clampSettings({ ...DEFAULTS, ...(JSON.parse(localStorage.getItem(SET_KEY) || '{}')) }); } catch (e) { return { ...DEFAULTS }; } };
+const num = (v, d) => (Number.isFinite(+v) ? +v : d);   // corrupt/NaN → default, never a string
 const clampSettings = (s) => ({
-  dwell: clamp(+s.dwell || DEFAULTS.dwell, 5, 26),
-  travel: clamp(+s.travel || DEFAULTS.travel, 1, 9),
-  pullback: clamp(+s.pullback || DEFAULTS.pullback, 0.6, 1),
+  dwell: clamp(num(s.dwell, DEFAULTS.dwell), 5, 26),
+  travel: clamp(num(s.travel, DEFAULTS.travel), 1, 9),
+  pullback: clamp(num(s.pullback, DEFAULTS.pullback), 0.6, 1),
 });
 
 function buildTimeline(s) {
@@ -170,7 +174,11 @@ function buildTimeline(s) {
   for (let i = 0; i < BASECH.length; i++) { const arrive = t, leave = t + s.dwell; CHT.push({ ...BASECH[i], arrive, leave }); t = leave + s.travel; }
   return { CHT, DUR: CHT[CHT.length-1].leave + 3.2 };
 }
-const chapterAtIn = (CHT, t) => { for (let i = CHT.length-1; i >= 0; i--) if (t >= CHT[i].arrive - 2) return CHT[i]; return null; };
+const chapterAtIn = (CHT, t, travel = DEFAULTS.travel) => {
+  const look = Math.min(2, travel / 2);   // never look further ahead than half the transition
+  for (let i = CHT.length-1; i >= 0; i--) if (t >= CHT[i].arrive - look) return CHT[i];
+  return null;
+};
 const _find = (CHT, key) => CHT.find((c) => c.key === key) || CHT[0];
 const arriveOf = (CHT, key) => _find(CHT, key).arrive;
 const leaveOf  = (CHT, key) => _find(CHT, key).leave;
@@ -264,7 +272,7 @@ function Pipe({ pts, color, appear, t, w=4.5, kind='solid' }) {
   if (p <= 0) return null;
   const d = draw(pts);
   if (kind === 'proposed') {
-    const off = -(t * 26) % 24;
+    const off = -(t * 26) % 19;   // modulo the dash period (11+8) so the march never jumps
     return (
       <g opacity={p}>
         <path d={d} fill="none" stroke={color} strokeWidth={w*2.4} opacity="0.14" filter="url(#pglow)" strokeLinecap="round"/>
@@ -315,7 +323,7 @@ function ShippingLayer({ t, CHT }) {
   const moving = t >= tPrice - 0.2;
   const arrowsOn = t >= arriveOf(CHT, 'hormuz') - 0.5;
   const col = blocked ? RED : moving ? GRN : '#7fc4ff';
-  const flow = blocked ? 0 : -(t * (moving ? 46 : 26)) % 30;
+  const flow = blocked ? 0 : -(t * (moving ? 46 : 26)) % 18;   // modulo the dash period (2+16) so the flow never jumps
   const [hx, hy] = CHOKE.hormuz.p;
   const showGate = t >= tBlock - 0.6 && t < lPrice;
   const gp = showGate ? clamp((t - (tBlock - 0.6)) / 0.8, 0, 1) * clamp((lPrice - t) / 1.5, 0, 1) : 0;
@@ -632,12 +640,15 @@ function CrisisTimeline() {
 }
 function PriceChart() {
   const { localTime } = useSprite(); const p = chartP(localTime, 0.7);
-  const w = 640, h = 232, padL = 44, padR = 40, padT = 16, padB = 44;
+  const w = 640, h = 232, padL = 44, padR = 40, padT = 34, padB = 44;   // padT clears the peak callout
+  // Time-proportional x: days since Jun 12. Point 3 is the Jun 23 intraday spike
+  // (just before that day's close), marked as intraday — not plotted as its own close column.
+  const days  = [0, 1, 8, 10.7, 11, 12];
   const brent = [69, 74, 77, 81, 71, 67];
   const wti   = [68, 73, 75, 78, 68, 64];
-  const labs  = ['Jun 12','Jun 13','Jun 20','Jun 23 ▲','Jun 23','Jun 24'];
+  const labs  = ['Jun 12','Jun 13','Jun 20','','Jun 23','Jun 24'];
   const vMin = 60, vMax = 84;
-  const X = (i) => padL + i*(w-padL-padR)/(brent.length-1);
+  const X = (i) => padL + (days[i]/days[days.length-1])*(w-padL-padR);
   const Y = (v) => padT + (vMax-v)/(vMax-vMin)*(h-padT-padB);
   const peakI = 3;
   const ptsUp = brent.slice(0, peakI+1).map((v,i)=>[X(i),Y(v)]);
@@ -664,16 +675,16 @@ function PriceChart() {
           pathLength="1" strokeDasharray="1" strokeDashoffset={1-clamp(p/0.6,0,1)}/>
         <polyline points={poly(ptsDn)} fill="none" stroke={RED} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round"
           pathLength="1" strokeDasharray="1" strokeDashoffset={1-clamp((p-0.55)/0.45,0,1)}/>
-        {/* markers + value labels */}
+        {/* markers + value labels — the peak is a hollow intraday marker, closes are solid */}
         {brent.map((v,i)=>{ const vis = shown > i+0.2; const isPeak=i===peakI; const isEnd=i===brent.length-1;
           return (<g key={i} opacity={vis?1:0}>
-            <circle cx={X(i)} cy={Y(v)} r={isPeak?7:4.5} fill={i<=peakI?AMB:RED} stroke="#0a1420" strokeWidth="2"/>
+            <circle cx={X(i)} cy={Y(v)} r={isPeak?7:4.5} fill={isPeak?'#0a1420':(i<peakI?AMB:RED)} stroke={isPeak?AMB:'#0a1420'} strokeWidth="2"/>
             {(isPeak||isEnd||i===0) && <text x={X(i)} y={Y(v)-14} textAnchor="middle" fontFamily={MO} fontWeight="700" fontSize={isPeak?15:12.5} fill={i<=peakI?AMB:RED}>${i===brent.length-1?'67':v}</text>}
           </g>); })}
-        {/* peak + trough callouts */}
-        <text x={X(peakI)} y={Y(81)-32} textAnchor="middle" fontFamily={MO} fontWeight="700" fontSize="11" fill={AMB} opacity={clamp((p-0.5)/0.3,0,1)}>PEAK · highest since Jan</text>
-        {/* x labels */}
-        {labs.map((l,i)=>(<text key={i} x={X(i)} y={h-24} textAnchor="middle" fontFamily={MO} fontSize="10.5" fill={i===peakI?AMB:SUB}>{l}</text>))}
+        {/* peak callout */}
+        <text x={X(peakI)} y={Y(81)-32} textAnchor="middle" fontFamily={MO} fontWeight="700" fontSize="11" fill={AMB} opacity={clamp((p-0.5)/0.3,0,1)}>INTRADAY · highest since Jan</text>
+        {/* x labels (dates at their true positions; the intraday point carries no date column) */}
+        {labs.map((l,i)=> l ? <text key={i} x={X(i)} y={h-24} textAnchor="middle" fontFamily={MO} fontSize="10.5" fill={SUB}>{l}</text> : null)}
         {labs.map((l,i)=> i===4 ? <text key={'n'+i} x={X(i)} y={h-11} textAnchor="middle" fontFamily={F} fontSize="9.5" fill={DIM}>no closure</text> : null)}
       </svg>
       <div style={{ fontFamily:F, fontSize:14.5, color:SUB, marginTop:8 }}>
@@ -735,8 +746,9 @@ function Dash({ side='right', n, kicker, title, desc, stats, chart, sources, acc
 }
 
 function TitleBlock() {
-  const { localTime } = useSprite();
-  const line = (i) => { const p = Easing.easeOutCubic(clamp((localTime - 0.25 - i*0.32)/0.8, 0, 1)); return { opacity:p, transform:`translateY(${(1-p)*22}px)` }; };
+  const { localTime, duration } = useSprite();
+  const exit = Easing.easeInCubic(clamp((localTime - (duration - 0.6))/0.6, 0, 1));   // Dash-style exit before unmount
+  const line = (i) => { const p = Easing.easeOutCubic(clamp((localTime - 0.25 - i*0.32)/0.8, 0, 1)); return { opacity:p*(1-exit), transform:`translateY(${(1-p)*22 - exit*18}px)` }; };
   return (
     <div style={{ pointerEvents:'auto' }}>
       <div style={{ ...line(0), fontFamily:MO, fontSize:17, letterSpacing:'0.2em', color:CY, marginBottom:20 }}>OIL · GEOPOLITICS · INFRASTRUCTURE</div>
@@ -866,11 +878,11 @@ function OverlayLayer() {
 // ── Chapter rail ─────────────────────────────────────────────────────────────
 function ChapterRail() {
   const { time, setTime, setPlaying } = useTimeline();
-  const { CHT } = useDir();
-  const cur = chapterAtIn(CHT, time);
+  const { CHT, settings } = useDir();
+  const cur = chapterAtIn(CHT, time, settings.travel);
   return (
     <div style={{ position:'absolute', bottom:18, left:'50%', transform:'translateX(-50%)', display:'flex', gap:6,
-      padding:'8px 11px', background:'rgba(6,12,22,0.86)', border:'1px solid rgba(120,190,255,0.2)', borderRadius:14, zIndex:30, maxWidth:'94vw', flexWrap:'wrap', justifyContent:'center' }}>
+      padding:'8px 11px', background:'rgba(6,12,22,0.86)', border:'1px solid rgba(120,190,255,0.2)', borderRadius:14, zIndex:30, maxWidth:1800, flexWrap:'wrap', justifyContent:'center' }}>
       {CHT.map((c) => { const active = cur && cur.key === c.key;
         return (
           <button key={c.key} onClick={() => { setTime(c.arrive + 0.15); setPlaying(true); }}
@@ -887,10 +899,15 @@ function ChapterRail() {
 // ── Director panel — live camera controls (the "EDIT" feature) ───────────────
 function DirectorPanel() {
   const { settings, setSettings, DUR } = useDir();
-  const { setTime, setPlaying } = useTimeline();
+  const { time, setTime, setPlaying } = useTimeline();
   const [open, setOpen] = React.useState(false);
-  const upd = (patch) => setSettings((s) => clampSettings({ ...s, ...patch }));
-  const mins = Math.floor(DUR / 60), secs = Math.round(DUR % 60);
+  const upd = (patch) => {
+    const next = clampSettings({ ...settings, ...patch });
+    setSettings(next);
+    const newDUR = buildTimeline(next).DUR;   // shrinking the run must never strand the playhead past the end
+    if (time > newDUR) setTime(clamp(time, 0, newDUR));
+  };
+  const total = Math.round(DUR), mins = Math.floor(total / 60), secs = total % 60;
   const zoomOut = Math.round((1 - settings.pullback) * 100);
   const tune = (sz) => (
     <svg width={sz} height={sz} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -928,7 +945,7 @@ function DirectorPanel() {
             (v) => upd({ pullback: 1 - v/100 }), 'how far it pulls back · 0% = pure glide, no bounce')}
           <div style={{ display:'flex', gap:8, marginTop:4 }}>
             <button onClick={() => { setTime(0); setPlaying(true); }} style={btn(true)}>▶ From start</button>
-            <button onClick={() => setSettings({ ...DEFAULTS })} style={btn(false)}>Reset</button>
+            <button onClick={() => upd({ ...DEFAULTS })} style={btn(false)}>Reset</button>
           </div>
           <div style={{ fontFamily:MO, fontSize:10, color:DIM, marginTop:10 }}>Saved to this browser.</div>
         </div>
@@ -944,7 +961,7 @@ function DirectorPanel() {
 }
 
 function ScreenLabel({ children }) {
-  const t = useTime(); const { CHT } = useDir(); const ch = chapterAtIn(CHT, t);
+  const t = useTime(); const { CHT, settings } = useDir(); const ch = chapterAtIn(CHT, t, settings.travel);
   const l = `t=${Math.floor(t)}s${ch ? ' · CH '+ch.n+' '+ch.short : ' · intro'}`;
   return <div data-screen-label={l} style={{ position:'absolute', inset:0 }}>{children}</div>;
 }
@@ -962,6 +979,7 @@ function StartControl() {
 function HormuzStoryApp(props) {
   const autoplay = !(props.autoplay === false || props.autoplay === 'false');
   const showRail = !(props.showRail === false || props.showRail === 'false');
+  const showDirector = !(props.showDirector === false || props.showDirector === 'false');   // pass false for exports/embeds
   const [settings, setSettings] = React.useState(loadSettings);
   React.useEffect(() => { try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {} }, [settings]);
   const { CHT, DUR } = React.useMemo(() => buildTimeline(settings), [settings]);
@@ -974,7 +992,7 @@ function HormuzStoryApp(props) {
           <WorldLayer/>
           <OverlayLayer/>
           {showRail && <ChapterRail/>}
-          <DirectorPanel/>
+          {showDirector && <DirectorPanel/>}
           <StartControl/>
         </ScreenLabel>
       </Stage>

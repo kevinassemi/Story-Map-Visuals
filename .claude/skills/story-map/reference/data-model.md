@@ -7,8 +7,10 @@ globals (your `story.jsx` destructures them on line 1):
 const { Stage, Sprite, useSprite, useTime, useTimeline, Easing, interpolate, animate, clamp } = window;
 ```
 
-Also available on `window`: `TextSprite`, `ImageSprite`, `RectSprite`, `PlaybackBar`,
-`TimelineContext`, `SpriteContext`. React/ReactDOM are globals too (`React`, `ReactDOM`).
+Also available on `window`: `TextSprite`, `ImageSprite`, `RectSprite`, `VideoSprite`,
+`PlaybackBar`, `TimelineContext`, `SpriteContext`. React/ReactDOM are globals too
+(`React`, `ReactDOM`). (`VideoSprite` is the piece a video-flyover backdrop builds on —
+see `optional-features.md` → *3D / video flyover backdrop*.)
 
 ## Core primitives
 

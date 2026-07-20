@@ -7,14 +7,25 @@
   "scripts": {
     "build": "node build/build.mjs",
     "build:water": "node build/build.mjs water-abundance",
+    "build:d3demo": "node build/build.mjs d3-demo",
     "serve": "node build/serve.mjs"
   },
-  "keywords": ["story-map", "scrollytelling", "data-visualization", "narrated", "cinematic", "react", "svg", "claude-skill"],
+  "keywords": [
+    "story-map",
+    "scrollytelling",
+    "data-visualization",
+    "narrated",
+    "cinematic",
+    "react",
+    "svg",
+    "claude-skill"
+  ],
   "devDependencies": {
     "@babel/core": "^7.24.0",
     "@babel/preset-react": "^7.24.0",
     "@fontsource/archivo": "^5.0.18",
     "@fontsource/jetbrains-mono": "^5.0.20",
+    "d3": "^7.9.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   }

@@ -31,14 +31,37 @@ read this first; chat context does NOT transfer.
    geography, verified in-browser: gate, camera math, editor round-trip, empty-save
    guard). `tools/sync-skills.ps1` fixed for Windows PowerShell 5.1 (was killed by a
    UTF-8/em-dash mojibake parse error).
-2. **Structured review** of the unified skills (contradictions between modes,
-   doc-vs-engine drift, coverage vs platform-requirements.md).
-3. **Platform build ("step 2")**: engine story-kit extraction + story-as-data schema
-   (chapters array drives cards/charts/media), content edit mode with JSON export,
-   d3 chart adapter on the story clock, scroll mode with a two-clock engine
-   (timeline-t + ambient-t). Fold in the review findings below.
+2. ~~**Structured review**~~ **DONE 2026-07-20**: `docs/skills-review-2026-07-20.md`
+   (drift findings, contradictions, coverage matrix) + 3D/multi-story capability
+   design folded into platform-requirements + story-scroll SKILL.md (recharge-3d
+   lineage, depth-scroll z-timeline, scroll-spin, portals, branching detours).
+3. **Platform build ("step 2")** — **first slice DONE 2026-07-20** via a 10-agent
+   coordinated workflow (5 builders + 5 adversarial verifiers) + integrator fixes:
+   - `engine/story-kit.jsx` (finding 13's extraction: Director machinery hardened
+     per findings 1/2/5/7/11, ChapterRail, Narrator, StartControl, card primitives)
+     + `docs/story-kit-adoption.md` (stories NOT yet migrated — next slice).
+   - `engine/d3-charts.jsx` + `stories/d3-demo/` — d3 line/area charts on the story
+     clock (opt-in per story via config `"d3": true`; build inlines d3).
+   - Vendored scroll engine v2: `gallery` + `youtube` (click-to-load) media kinds,
+     `charts[]` bar/line/donut/bignum (legacy `chart` still renders + editor
+     migration), editor can add charts/CTAs to any chapter, `gate.editPass` soft
+     gate, ambient-t second clock (finding 15 direction).
+   - `reference/engine-3d/` — depth-scroll 3D reference (dual-CatmullRom z-dolly,
+     spin unwind, click portal, branch detour with exact-position return, vendored
+     three r160; needs localhost — ES modules don't load from file://).
+   - `docs/story-schema.md` — the unified v3 story-as-data spec + 16 divergences.
+   - Findings 1–12 fixed in `stories/hormuz-pipelines/` (CH2 camera re-verified
+     in-browser: 25.8px clearance).
+   **Remaining step-2 work**: migrate both stories onto story-kit (adoption doc has
+   recipes; carry finding-1/2 fixes into the kit's own upd()), unified v3 engine per
+   story-schema.md (incl. diffing v2 shapes against the live recharge STORY_DATA —
+   deployed shape wins), map-side numbers editing + JSON export, basemap
+   hybrid⇄simpler switch, dumbbell chart type, YouTube for story-map,
+   `portal.object` name-lookup + a 3D "where the camera flies" editor.
 
-## Code-review findings (15, verified CONFIRMED — none fixed yet)
+## Code-review findings (15, verified CONFIRMED — status 2026-07-20: 1–12 FIXED in
+## hormuz; 13 extracted (adoption pending); 14 specced (story-schema.md); 15 landed
+## in the scroll engine (ambient-t + latching reveals) — map engine still single-clock)
 
 Correctness, most severe first (all in `stories/hormuz-pipelines/story.jsx` unless noted):
 

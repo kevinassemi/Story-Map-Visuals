@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Depth-Scroll 3D Timeline — template</title>
+<meta name="description" content="Depth-scroll 3D story template: chapters as stations along z, with story-clock spins, a branch detour, and a click portal. Replace this description.">
+<!--
+  story-scroll reference engine — 3D depth-scroll (backdrop mode 4).
+  Implements the designs in ../../SKILL.md sections "Backdrop modes" (mode 4),
+  "3D interactions" (scroll-spin, image portals) and "Multi-story sites & branching
+  timelines". ALL content lives in story-data.js (window.STORY_DATA, multi-story
+  shape {start, stories}); this file is the content-free engine.
+
+  three.js is vendored locally at ./vendor/three.module.js (r160, MIT) — no CDN,
+  no runtime network calls. NOTE: because the engine is an ES module, Chromium and
+  Firefox refuse module imports from file:// pages; serve this folder over
+  localhost instead (one command — see README.md). Offline still works: nothing is
+  fetched from the network.
+
+  Scroll discipline (same as the 2D engine at ../engine/index.html): scrollY is
+  read exactly ONCE per rAF tick inside step(); one smoothed progress value drives
+  the camera, card fades, timeline strip, spins and station glow. A scroll-event
+  fallback guarded by rafAlive covers environments with a frozen rAF.
+-->
+<style>
+  :root{
+    --bg:#07090d; --panel:rgba(13,17,24,.94); --panel-border:rgba(255,255,255,.08);
+    --ink:#e8ebf0; --ink-dim:#9aa4b2; --ink-faint:#6b7686;
+    --red:#ff5c5c; --red-deep:#c62f39; --gold:#e8b64c; --blue:#5aa2e8; --green:#57b98a;
+    --mono:'Consolas','JetBrains Mono','SF Mono',monospace;
+    --serif:Georgia,'Times New Roman',serif;
+    --sans:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);overflow-x:hidden}
+  ::selection{background:rgba(255,92,92,.35)}
+
+  /* ---------- START GATE (loading state lives here) ---------- */
+  #gate{position:fixed;inset:0;z-index:100;background:radial-gradient(120% 120% at 50% 30%, #10151d 0%, #07090d 70%);
+    display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;transition:opacity .9s ease}
+  #gate.hidden{opacity:0;pointer-events:none}
+  #gate .inner{max-width:820px;position:relative;z-index:1}
+  #gate .kicker{font-family:var(--mono);font-size:12px;letter-spacing:.28em;color:var(--red);text-transform:uppercase;margin-bottom:22px}
+  #gate h1{font-family:var(--serif);font-weight:400;font-size:clamp(34px,6vw,64px);line-height:1.08;letter-spacing:-.01em}
+  #gate h1 em{font-style:italic;color:var(--gold)}
+  #gate .sub{margin:26px auto 0;max-width:640px;color:var(--ink-dim);font-size:clamp(15px,2vw,18px);line-height:1.65}
+  #gate .prov{margin:26px auto 0;max-width:560px;font-family:var(--mono);font-size:11.5px;line-height:1.8;color:var(--ink-faint);
+    border-top:1px solid var(--panel-border);border-bottom:1px solid var(--panel-border);padding:14px 0}
+  #gate button{margin-top:34px;background:transparent;border:1px solid var(--red);color:var(--ink);
+    font-family:var(--mono);font-size:13px;letter-spacing:.22em;text-transform:uppercase;padding:16px 44px;cursor:pointer;transition:all .25s}
+  #gate button:hover:not([disabled]){background:var(--red-deep);border-color:var(--red-deep)}
+  #gate button[disabled]{opacity:.45;cursor:default}
+  #boot-note{margin-top:16px;font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--ink-faint);text-transform:uppercase}
+
+  /* ---------- ENGINE-FAILURE FALLBACK (fail soft, never a white screen) ---------- */
+  #fallback{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:120;width:min(640px,92vw);
+    background:var(--panel);border:1px solid var(--gold);padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  #fallback h3{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--gold);text-transform:uppercase;margin-bottom:8px}
+  #fallback p{font-size:13px;line-height:1.6;color:var(--ink-dim)}
+  #fallback pre{margin-top:10px;font-family:var(--mono);font-size:12px;color:var(--ink);background:rgba(0,0,0,.4);
+    padding:10px 12px;border:1px solid var(--panel-border);overflow-x:auto}
+
+  /* ---------- 3D STAGE + CROSSFADE SNAPSHOT ---------- */
+  #gl{position:fixed;inset:0;z-index:0;width:100%;height:100%;display:block}
+  #xfade{position:fixed;inset:0;z-index:2;width:100%;height:100%;display:none;pointer-events:none}
+  #vignette{position:fixed;inset:0;z-index:3;pointer-events:none;
+    background:radial-gradient(130% 100% at 50% 42%, transparent 46%, rgba(4,6,9,.66) 100%)}
+
+  /* ---------- SCROLL TRACK (invisible spacers set the pace) ---------- */
+  #track{pointer-events:none}
+  #track section.zspace{min-height:150vh}
+
+  /* ---------- TIMELINE STRIP (progress = path progress; forks hang off the rail) ---------- */
+  #tstrip{position:fixed;top:0;left:0;right:0;z-index:30;padding:10px 16px 14px;display:flex;align-items:center;
+    background:linear-gradient(180deg, rgba(5,7,10,.92), rgba(5,7,10,0));opacity:0;transition:opacity .8s}
+  body.started #tstrip{opacity:1}
+  #tstrip .yr{font-family:var(--mono);font-size:10px;color:var(--ink-faint);letter-spacing:.1em}
+  #tstrip .rail{flex:1;height:2px;background:rgba(255,255,255,.12);margin:0 10px;position:relative}
+  #tstrip .rail .fill{position:absolute;left:0;top:0;bottom:0;background:var(--red);width:0%}
+  #tstrip .rail .node{position:absolute;top:50%;width:7px;height:7px;border-radius:50%;background:#3a4350;transform:translate(-50%,-50%);cursor:pointer;transition:background .3s, box-shadow .3s}
+  #tstrip .rail .node.active{background:var(--red);box-shadow:0 0 10px rgba(255,92,92,.8)}
+  #tstrip .rail .node:hover{background:var(--gold)}
+  .forknode{position:absolute;top:50%;transform:translateX(-50%);cursor:pointer;text-align:center}
+  .forknode .stem{width:1px;height:9px;background:var(--gold);margin:0 auto;opacity:.75}
+  .forknode .diamond{width:8px;height:8px;border:1px solid var(--gold);background:transparent;transform:rotate(45deg);margin:1px auto 0;transition:all .3s}
+  .forknode:hover .diamond{background:rgba(232,182,76,.5)}
+  .forknode.visited .diamond{background:var(--gold);box-shadow:0 0 8px rgba(232,182,76,.8)}
+  .forknode .flbl{position:absolute;left:50%;top:22px;transform:translateX(-50%);white-space:nowrap;font-family:var(--mono);
+    font-size:9.5px;letter-spacing:.1em;color:var(--gold);opacity:0;transition:opacity .25s;pointer-events:none}
+  .forknode:hover .flbl{opacity:1}
+
+  /* ---------- BREADCRUMB + BACK AFFORDANCE (mandatory off the main line) ---------- */
+  #crumb{position:fixed;top:34px;left:16px;z-index:35;display:none;font-family:var(--mono);font-size:10.5px;
+    letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim);background:rgba(13,17,24,.88);
+    border:1px solid var(--panel-border);padding:7px 12px;border-radius:4px}
+  #crumb b{color:var(--gold);font-weight:600}
+  #backchip{position:fixed;top:34px;right:16px;z-index:35;display:none;font-family:var(--mono);font-size:11px;
+    letter-spacing:.1em;color:var(--ink);background:rgba(13,17,24,.88);border:1px solid var(--gold);
+    padding:8px 14px;border-radius:4px;cursor:pointer;transition:background .25s}
+  #backchip:hover{background:rgba(232,182,76,.18)}
+  body.substory #crumb, body.substory #backchip{display:block}
+
+  /* ---------- SCREEN-SPACE CARDS (fade by station proximity — engine-driven) ---------- */
+  #cards{position:fixed;inset:0;z-index:10;pointer-events:none}
+  .cardslot{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding:16vh 5vw;pointer-events:none}
+  .cardslot.left{justify-content:flex-start}
+  .cardslot.center{justify-content:center}
+  .card{width:min(560px,92vw);max-height:76vh;overflow-y:auto;background:var(--panel);border:1px solid var(--panel-border);
+    border-left:3px solid var(--red);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    padding:30px 32px 26px;box-shadow:0 30px 80px rgba(0,0,0,.55);opacity:0;visibility:hidden}
+  .card .ch-kicker{font-family:var(--mono);font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:var(--red);margin-bottom:12px;display:flex;align-items:center;gap:10px}
+  .card .ch-kicker .rule{flex:1;height:1px;background:rgba(255,92,92,.3)}
+  .card h2{font-family:var(--serif);font-weight:400;font-size:clamp(24px,3.2vw,33px);line-height:1.14;margin-bottom:14px}
+  .card p.lede{font-size:16px;line-height:1.7;color:var(--ink)}
+  .card p{font-size:14px;line-height:1.7;color:var(--ink-dim);margin-top:12px}
+  .card p strong{color:var(--ink);font-weight:600}
+  .card p em.hl{color:var(--gold);font-style:normal}
+  .srcline{margin-top:16px;display:flex;flex-wrap:wrap;gap:7px}
+  .srcchip{font-family:var(--mono);font-size:10.5px;color:var(--ink-faint);border:1px solid rgba(255,255,255,.14);
+    padding:4px 9px;border-radius:4px;letter-spacing:.03em}
+  .srcchip.hot{color:var(--gold);border-color:rgba(232,182,76,.4)}
+  a.srcchip{text-decoration:none;color:var(--blue);border-color:rgba(90,162,232,.4)}
+  .ixrow{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px}
+  .ixchip{font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;padding:10px 16px;cursor:pointer;
+    background:rgba(255,92,92,.08);border:1px solid var(--red);color:var(--ink);transition:background .25s}
+  .ixchip:hover{background:rgba(255,92,92,.22)}
+  .ixchip.gold{border-color:var(--gold);background:rgba(232,182,76,.08)}
+  .ixchip.gold:hover{background:rgba(232,182,76,.22)}
+  .ixchip.green{border-color:var(--green);background:rgba(87,185,138,.08)}
+  .ixchip.green:hover{background:rgba(87,185,138,.22)}
+
+  /* ---------- TOAST ---------- */
+  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:80;background:var(--gold);color:#111;
+    font-family:var(--mono);font-size:12.5px;padding:12px 22px;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.6);
+    opacity:0;pointer-events:none;transition:opacity .3s;max-width:90vw;text-align:center}
+  #toast.show{opacity:1}
+
+  footer{position:relative;z-index:10;padding:30px 6vw 46px;max-width:960px;margin:0 auto}
+  footer p{font-size:11.5px;line-height:1.75;color:var(--ink-faint);font-family:var(--mono)}
+
+  @media (max-width:900px){
+    .cardslot{justify-content:center !important;padding:12vh 4vw}
+    .card{padding:24px 20px 22px}
+    #crumb{max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= START GATE (defaults only — story-data.js gate overrides) ================= -->
+<div id="gate">
+  <div class="inner">
+    <div class="kicker">A depth-scroll template</div>
+    <h1>A Story Told <em>in Depth</em></h1>
+    <p class="sub">Template cover. All text on this page comes from story-data.js.</p>
+    <div class="prov">BACKDROP MODE 4 — chapters as stations along z.</div>
+    <button id="beginBtn" disabled>Preparing scene &hellip;</button>
+    <div id="boot-note">LOADING 3D ENGINE &hellip;</div>
+  </div>
+</div>
+
+<!-- ================= FAIL-SOFT NOTICE (shown only if the engine cannot start) ================= -->
+<div id="fallback" hidden>
+  <h3>3D engine could not start</h3>
+  <p id="fallback-why">Reason appears here.</p>
+  <pre># serve this folder over localhost (offline is fine — nothing is fetched):
+python -m http.server 8080
+# then open  http://localhost:8080/</pre>
+  <p>For production, ship the static-image fallback described in README.md
+    (one pre-rendered frame per story shown with the same cards).</p>
+</div>
+
+<!-- ================= 3D STAGE ================= -->
+<canvas id="gl" aria-hidden="true"></canvas>
+<canvas id="xfade" aria-hidden="true"></canvas>
+<div id="vignette"></div>
+
+<!-- ================= TIMELINE STRIP ================= -->
+<div id="tstrip" aria-hidden="true">
+  <span class="yr" id="tl-a"></span>
+  <div class="rail" id="trail"><div class="fill" id="tfill"></div></div>
+  <span class="yr" id="tl-b"></span>
+</div>
+
+<!-- ================= ORIENTATION CHROME (breadcrumb + back, sub-stories only) ================= -->
+<div id="crumb" aria-live="polite"></div>
+<button id="backchip" type="button">&larr; Back</button>
+
+<!-- ================= SCREEN-SPACE CARDS (engine-driven opacity) ================= -->
+<div id="cards"></div>
+
+<!-- ================= SCROLL TRACK (invisible spacers; scroll height = story length) ================= -->
+<main id="track"></main>
+
+<footer>
+  <p>TEMPLATE FOOTER — depth-scroll 3D reference engine with dummy content. Replace via story-data.js.
+    Rules: ../../SKILL.md and ../../../story-common/reference/.</p>
+</footer>
+
+<div id="toast" role="status"></div>
+
+<script src="story-data.js"></script>
+<script>
+/* Classic (non-module) bootstrap: fail-soft watchdog. Runs even when the ES-module
+   engine cannot load (missing vendor file, file:// module restriction, old browser),
+   so the page degrades to a readable notice instead of a black screen. */
+window.__ENGINE_READY=false;
+window.__bootFailed=false;
+window.__bootFail=function(msg){
+  if(window.__bootFailed) return;
+  window.__bootFailed=true;
+  var f=document.getElementById('fallback'); if(f) f.hidden=false;
+  var w=document.getElementById('fallback-why'); if(w) w.textContent=msg;
+  var n=document.getElementById('boot-note'); if(n) n.textContent='3D ENGINE FAILED TO START';
+  var b=document.getElementById('beginBtn'); if(b) b.disabled=true;
+  console.error('[engine-3d] '+msg);
+};
+setTimeout(function(){
+  if(!window.__ENGINE_READY && !window.__bootFailed){
+    var hint=(location.protocol==='file:')
+      ? 'This page was opened from file:// — browsers block ES-module imports there. Serve the folder over localhost (command below); no internet needed.'
+      : 'Check that vendor/three.module.js exists next to index.html.';
+    window.__bootFail('Engine did not start within 8s. '+hint);
+  }
+},8000);
+if(!window.STORY_DATA) console.error('story-data.js failed to load or is empty — restore from story-data.backup.js');
+</script>
+
+<script type="module">
+/* ============================================================
+   DEPTH-SCROLL 3D ENGINE (backdrop mode 4)
+   Sections: data · three boot · scene builders · story activation ·
+   input/raycast · transitions (portal/branch/history) · frame loop · boot
+   ============================================================ */
+let THREE;
+try{
+  THREE = await import('./vendor/three.module.js');
+}catch(err){
+  window.__bootFail(
+    (location.protocol==='file:')
+      ? 'Could not import ./vendor/three.module.js: browsers block ES-module imports from file:// pages. Serve this folder over localhost (command below) — everything is vendored, offline works.'
+      : 'Could not import ./vendor/three.module.js — is the vendored file present?');
+  throw err;
+}
+
+/* ---------- data (multi-story shape; v1 single-story accepted as degenerate case) ---------- */
+const RAW = window.STORY_DATA || {};
+const DATA = RAW.stories ? RAW : { start:'main', stories:{ main: RAW } };
+const START = DATA.start && DATA.stories[DATA.start] ? DATA.start : Object.keys(DATA.stories)[0];
+if(!START || !(DATA.stories[START].chapters||[]).length){
+  window.__bootFail('story-data.js has no chapters — restore from story-data.backup.js.');
+  throw new Error('empty story data');
+}
+const label = k => (DATA.stories[k] && DATA.stories[k].label) || k;
+
+/* ---------- shared helpers ---------- */
+const clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
+const easeIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+/* Dual rAF/timeout scheduler for transition tweens: in healthy browsers rAF wins
+   and the timeout is a no-op; where rAF is wedged (some embedded panes, hiccuping
+   mobile Safari) the timeout keeps tweens completing instead of hanging mid-dolly. */
+const sched=fn=>{ let done=false; const once=()=>{ if(done) return; done=true; fn(); };
+  requestAnimationFrame(once); setTimeout(once,90); };
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MONO="Consolas,'JetBrains Mono',monospace";
+
+/* ---------- dom refs ---------- */
+const gl=document.getElementById('gl');
+const xf=document.getElementById('xfade'), xfc=xf.getContext('2d');
+const track=document.getElementById('track');
+const cardsLayer=document.getElementById('cards');
+const trail=document.getElementById('trail');
+const crumb=document.getElementById('crumb');
+const backchip=document.getElementById('backchip');
+const toastEl=document.getElementById('toast');
+const bootNote=document.getElementById('boot-note');
+const beginBtn=document.getElementById('beginBtn');
+
+/* ============================================================
+   THREE BOOT (pixel ratio capped at 2 — mandatory)
+   ============================================================ */
+let renderer;
+try{
+  renderer=new THREE.WebGLRenderer({canvas:gl, antialias:true, powerPreference:'high-performance'});
+}catch(err){
+  window.__bootFail('WebGL is unavailable on this device/browser. Ship the static-image fallback described in README.md.');
+  throw err;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio||1, 2));
+renderer.setSize(innerWidth, innerHeight, false);
+const camera=new THREE.PerspectiveCamera(58, innerWidth/innerHeight, .1, 320);
+
+/* ============================================================
+   SCENE BUILDERS — one procedural scene per story, cached
+   ============================================================ */
+const SCENES={};          // key -> registry {scene, posCurve, aimCurve, stations, interactives, hitMeshes, spins}
+const INVIS=()=>new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false});
+
+function labelSprite(lines, accent, div){
+  // Canvas-drawn plate in the card language (panel bg, mono type) — offline-safe.
+  const c=document.createElement('canvas'), x=c.getContext('2d');
+  const f1='600 42px '+MONO, f2='26px '+MONO;
+  x.font=f1; const w1=x.measureText(lines[0]||'').width;
+  x.font=f2; const w2=lines[1]?x.measureText(lines[1]).width:0;
+  const pad=28, W=Math.ceil(Math.max(w1,w2))+pad*2, H=lines[1]?112:78;
+  c.width=W; c.height=H;
+  x.fillStyle='rgba(13,17,24,.92)'; x.fillRect(0,0,W,H);
+  x.strokeStyle=accent; x.lineWidth=3; x.strokeRect(1.5,1.5,W-3,H-3);
+  x.textBaseline='middle';
+  x.font=f1; x.fillStyle='#e8ebf0'; x.fillText(lines[0]||'', pad, lines[1]?40:H/2);
+  if(lines[1]){ x.font=f2; x.fillStyle='#9aa4b2'; x.fillText(lines[1], pad, 82); }
+  const tex=new THREE.CanvasTexture(c);
+  tex.colorSpace=THREE.SRGBColorSpace; tex.minFilter=THREE.LinearFilter;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  const k=1/(div||120);
+  sp.scale.set(W*k, H*k, 1);
+  return sp;
+}
+
+function buildHero(kind, th, name){
+  const g=new THREE.Group();
+  const base=new THREE.MeshStandardMaterial({color:0x2a3442, roughness:.55, metalness:.25,
+    emissive:new THREE.Color(th.accent), emissiveIntensity:.07});
+  let out={group:g};
+  if(kind==='rotor'){
+    const m=new THREE.Mesh(new THREE.TorusKnotGeometry(1.05,.3,140,18),
+      new THREE.MeshStandardMaterial({color:0x33404f, roughness:.3, metalness:.55,
+        emissive:new THREE.Color(th.accent), emissiveIntensity:.16}));
+    m.position.y=1.2; if(name) m.name=name; g.add(m);
+  }else if(kind==='beacon'){
+    const ped=new THREE.Mesh(new THREE.CylinderGeometry(.5,.7,1.1,12), base.clone()); ped.position.y=-.6;
+    const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(.9,1),
+      new THREE.MeshStandardMaterial({color:0x2c3644, roughness:.35, metalness:.4,
+        emissive:new THREE.Color(th.accent), emissiveIntensity:.35}));
+    orb.position.y=1.5; if(name) orb.name=name;
+    g.add(ped, orb);
+  }else if(kind==='stack'){
+    [1.7,1.15,.7].forEach((w,j)=>{
+      const b=new THREE.Mesh(new THREE.BoxGeometry(w,.62,w), base.clone());
+      b.position.y=-.8+j*.72; b.rotation.y=j*.5; g.add(b);
+    });
+    if(name) g.name=name;
+  }else if(kind==='portal'){
+    const rim=new THREE.MeshStandardMaterial({color:0x18202c, roughness:.35, metalness:.4,
+      emissive:new THREE.Color(th.accent), emissiveIntensity:.55});
+    const frame=new THREE.Mesh(new THREE.TorusGeometry(1.85,.13,14,64), rim); frame.position.y=1.5;
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(1.72,48),
+      new THREE.MeshBasicMaterial({color:0x0c1a28, transparent:true, opacity:.92, side:THREE.DoubleSide}));
+    disc.position.y=1.5;
+    const ped=new THREE.Mesh(new THREE.CylinderGeometry(.4,.6,.8,12), base.clone()); ped.position.y=-.75;
+    const hit=new THREE.Mesh(new THREE.SphereGeometry(2.6,12,10), INVIS()); hit.position.y=1.5;
+    g.add(frame, disc, ped, hit);
+    if(name) g.name=name;
+    out.rim=rim; out.hit=hit; out.focusLocal=new THREE.Vector3(0,1.5,0);
+  }else{ // 'monolith' (default)
+    const m=new THREE.Mesh(new THREE.BoxGeometry(1.15,3.3,1.15), base.clone()); m.position.y=.5;
+    if(name) m.name=name;
+    const edges=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),
+      new THREE.LineBasicMaterial({color:new THREE.Color(th.accent), transparent:true, opacity:.4}));
+    edges.position.copy(m.position);
+    g.add(m, edges);
+  }
+  return out;
+}
+
+function buildBranchMarker(th, b){
+  // Demarked person/event/place marker — same affordance language as portals
+  // (rim glow + label). Branch chrome is always gold, matching the fork node.
+  const g=new THREE.Group();
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,2.1,10),
+    new THREE.MeshStandardMaterial({color:0x2a3442, roughness:.6, metalness:.2}));
+  pole.position.y=-.1;
+  const rim=new THREE.MeshStandardMaterial({color:0x241d10, roughness:.4, metalness:.3,
+    emissive:new THREE.Color('#e8b64c'), emissiveIntensity:.7});
+  const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(.34,1), rim); orb.position.y=1.05;
+  const mk=b.marker||{};
+  const lbl=labelSprite([mk.name||b.label||'BRANCH',
+    (mk.kind?mk.kind.toUpperCase()+' · ':'')+(b.label||'')], '#e8b64c', 108);
+  lbl.position.y=2.55;
+  const hit=new THREE.Mesh(new THREE.SphereGeometry(1.5,10,8), INVIS()); hit.position.y=1.0;
+  g.add(pole, orb, lbl, hit);
+  return {group:g, rim, hit};
+}
+
+function buildCurvesFor(story){
+  // Dual CatmullRom curves — one for where the camera rides, one for what it
+  // looks at — per SKILL.md "Live three.js scene"/mode 4. Sampled with
+  // getPoint(u) (NOT getPointAt): getPoint maps u=i/(N-1) exactly onto control
+  // point i, so integer progress p lands the camera exactly at station p;
+  // arc-length re-parametrization would drift the stops.
+  const aimPts=story.chapters.map((c,i)=>{
+    // default matches the station-mesh builder (z:-i*26) so a v1 file with no
+    // station fields still gets a real dolly path, not collapsed control points
+    const s=c.station||{x:0,y:0,z:-i*26};
+    return c.aim ? new THREE.Vector3(c.aim.x, c.aim.y, c.aim.z)
+                 : new THREE.Vector3(s.x, (s.y||0)+1.1, s.z);
+  });
+  const posPts=story.chapters.map((c,i)=>{
+    const o=Object.assign({dx:0, dy:1.6, dz:8.3}, c.cam||{});
+    return aimPts[i].clone().add(new THREE.Vector3(o.dx, o.dy, o.dz));
+  });
+  return {
+    posCurve:new THREE.CatmullRomCurve3(posPts, false, 'centripetal', .5),
+    aimCurve:new THREE.CatmullRomCurve3(aimPts, false, 'centripetal', .5)
+  };
+}
+
+function ensureScene(key){
+  if(SCENES[key]) return SCENES[key];
+  const story=DATA.stories[key];
+  const th=Object.assign({bg:'#07090d', fog:'#0a0f16', accent:'#ff5c5c', dust:'#3d4a63'}, story.theme||{});
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(th.bg);
+  scene.fog=new THREE.Fog(th.fog, th.interior?6:7, th.interior?72:96); // fog = the depth cue
+  scene.add(new THREE.HemisphereLight(0x9db4d6, 0x131a24, .8));
+  const dir=new THREE.DirectionalLight(0xffffff, 1.5); dir.position.set(4,9,6); scene.add(dir);
+
+  const reg={scene, stations:[], interactives:[], hitMeshes:[], spins:[], ...buildCurvesFor(story)};
+  const zs=story.chapters.map((c,i)=>(c.station||{z:-i*26}).z);
+  const minZ=Math.min(...zs), maxZ=Math.max(...zs);
+
+  // ground grid + drifting dust field (static; parallax from the dolly animates it)
+  const grid=new THREE.GridHelper(420, 84, new THREE.Color(th.dust), new THREE.Color(th.dust));
+  grid.material.transparent=true; grid.material.opacity=.16;
+  grid.position.y=-2.4; grid.position.z=(minZ+maxZ)/2;
+  scene.add(grid);
+  const n=850, pos=new Float32Array(n*3), span=(maxZ+26)-(minZ-60);
+  for(let i=0;i<n;i++){
+    pos[i*3]=(Math.random()*2-1)*46;
+    pos[i*3+1]=-6+Math.random()*20;
+    pos[i*3+2]=(maxZ+26)-Math.random()*span;
+  }
+  const dustGeo=new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({color:new THREE.Color(th.dust),
+    size:.16, transparent:true, opacity:.6, depthWrite:false})));
+
+  // the literal 3D timeline: a guide line threading every station at ring height
+  const linePts=reg.aimCurve.getPoints(220).map(p=>new THREE.Vector3(p.x, -1.15, p.z));
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(linePts),
+    new THREE.LineBasicMaterial({color:new THREE.Color(th.accent), transparent:true, opacity:.3})));
+
+  // interior dressing (portal-target stories set theme.interior:true)
+  if(th.interior){
+    const colMat=new THREE.MeshStandardMaterial({color:0x1a2431, roughness:.7, metalness:.15,
+      emissive:new THREE.Color(th.accent), emissiveIntensity:.05});
+    for(let z=maxZ+10; z>=minZ-14; z-=8){
+      [-9,9].forEach(xx=>{
+        const col=new THREE.Mesh(new THREE.CylinderGeometry(.5,.62,14,10), colMat);
+        col.position.set(xx,4.6,z); scene.add(col);
+      });
+    }
+  }
+
+  // stations
+  story.chapters.forEach((c,i)=>{
+    const st=c.station||{x:0,y:0,z:-i*26};
+    const g=new THREE.Group(); g.position.set(st.x, st.y||0, st.z);
+    const ringMat=new THREE.MeshBasicMaterial({color:new THREE.Color(th.accent), transparent:true, opacity:.3});
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(2.6,.045,8,72), ringMat);
+    ring.rotation.x=Math.PI/2; ring.position.y=-1.15;
+    const plate=labelSprite(['ST '+String(i).padStart(2,'0')], th.accent, 175);
+    plate.position.y=3.5; plate.material.opacity=.85;
+    g.add(ring, plate);
+    const hero=buildHero((st.kind||'monolith'), th, st.name);
+    g.add(hero.group);
+    scene.add(g);
+    reg.stations.push({group:g, ringMat});
+
+    if(c.portal && hero.hit){
+      const ix={type:'portal', target:c.portal.target, label:c.portal.label||('Enter '+label(c.portal.target)),
+        chapter:i, rim:hero.rim, hover:false,
+        focus:g.position.clone().add(hero.focusLocal||new THREE.Vector3(0,1.5,0))};
+      hero.hit.userData.ix=ix;
+      reg.interactives.push(ix); reg.hitMeshes.push(hero.hit);
+    } else if(c.portal){
+      // Only station.kind:'portal' heroes create an in-scene click target today;
+      // portal.object name-lookup is a step-2 feature. The card's portal chip
+      // still works (it skips the dolly), so warn rather than fail silently.
+      console.warn('[engine-3d] chapter "'+(c.key||i)+'" declares a portal but station.kind "'+(st.kind||'monolith')+'" creates no in-scene click target — set station.kind:"portal" (card chip fallback active)');
+    }
+    (c.branches||[]).forEach((b,bi)=>{
+      const mk=buildBranchMarker(th,b);
+      const side=(st.x>0?-1:1);
+      mk.group.position.set(st.x+side*3.6, st.y||0, st.z+.5+bi*1.4);
+      scene.add(mk.group);
+      const ix={type:'branch', target:b.target, label:b.label||label(b.target),
+        chapter:i, rim:mk.rim, hover:false,
+        focus:mk.group.position.clone().add(new THREE.Vector3(0,1.05,0))};
+      mk.hit.userData.ix=ix;
+      reg.interactives.push(ix); reg.hitMeshes.push(mk.hit);
+    });
+  });
+
+  // resolve spin[] targets (story clock — driven by scroll progress only)
+  story.chapters.forEach((c,i)=>(c.spin||[]).forEach(sp=>{
+    const obj=scene.getObjectByName(sp.object);
+    if(!obj){ console.warn('[engine-3d] spin object not found:', sp.object); return; }
+    reg.spins.push({obj, axis:sp.axis||'y', turns:sp.turns!=null?sp.turns:1,
+      from:sp.from!=null?sp.from:i-.55, to:sp.to!=null?sp.to:i+.55});
+  }));
+
+  SCENES[key]=reg;
+  return reg;
+}
+
+/* ============================================================
+   CARDS / TRACK / TIMELINE STRIP
+   ============================================================ */
+let ACTIVE=START, REG=null, CH=[], trackSecs=[], cardEls=[], stripNodes=[], forkEls=[];
+const visited=new Set();
+
+function buildCard(c,i){
+  let s=`<div class="card" ${c.accent?`style="border-left-color:${c.accent}"`:''} aria-hidden="true">
+    <div class="ch-kicker"><span>${esc(c.kicker||('Chapter '+i))}</span><span class="rule"></span><span>${esc(c.when||'')}</span></div>
+    <h2>${c.title||''}</h2>`;
+  if(c.lede) s+=`<p class="lede">${c.lede}</p>`;
+  (c.paras||[]).forEach(p=>s+=`<p>${p}</p>`);
+  const chips=[];
+  (c.branches||[]).forEach(b=>chips.push(
+    `<button type="button" class="ixchip gold" data-act="enter" data-via="branch" data-target="${esc(b.target)}">&#9670; ${esc(b.label||b.target)} — take the detour</button>`));
+  if(c.portal) chips.push(
+    `<button type="button" class="ixchip" data-act="enter" data-via="portal" data-target="${esc(c.portal.target)}">&#9672; ${esc(c.portal.label||('Enter '+c.portal.target))}</button>`);
+  if(c.endReturn) chips.push(
+    `<button type="button" class="ixchip green" data-act="return">&#8617; Return to the previous story</button>`);
+  if(chips.length) s+=`<div class="ixrow">${chips.join('')}</div>`;
+  if(c.sources&&c.sources.length){
+    s+=`<div class="srcline">`+c.sources.map(x=>{
+      const cls='srcchip '+(x.hot?'hot':''), l=esc(x.label||x);
+      return x.url?`<a class="${cls}" href="${x.url}" target="_blank" rel="noopener">${l} &#8599;</a>`:`<span class="${cls}">${l}</span>`;
+    }).join('')+`</div>`;
+  }
+  return s+`</div>`;
+}
+
+function buildDom(story){
+  const N=story.chapters.length;
+  track.innerHTML=''; cardsLayer.innerHTML='';
+  trail.innerHTML='<div class="fill" id="tfill"></div>';
+  trackSecs=[]; cardEls=[]; stripNodes=[]; forkEls=[];
+  story.chapters.forEach((c,i)=>{
+    const sec=document.createElement('section');
+    sec.className='zspace'; sec.id='st-'+(c.key||i);
+    if(i===0) sec.style.minHeight='120vh';
+    track.appendChild(sec); trackSecs.push(sec);
+
+    const slot=document.createElement('div');
+    slot.className='cardslot '+(c.align||'');
+    slot.innerHTML=buildCard(c,i);
+    cardsLayer.appendChild(slot);
+    cardEls.push(slot.firstElementChild);
+
+    const node=document.createElement('div');
+    node.className='node';
+    node.style.left=((c.tl!=null?c.tl:(N>1?i/(N-1):0))*100)+'%';
+    node.title=(c.when||'')+' — '+(c.short||c.key||'');
+    node.addEventListener('click',()=>smoothScrollTo(anchors[i]));
+    trail.appendChild(node); stripNodes.push(node);
+
+    (c.branches||[]).forEach(b=>{
+      const f=document.createElement('div');
+      f.className='forknode'+(visited.has(b.target)?' visited':'');
+      f.style.left=((c.tl!=null?c.tl:(N>1?i/(N-1):0))*100)+'%';
+      f.title='Branch: '+(b.label||b.target);
+      f.innerHTML='<div class="stem"></div><div class="diamond"></div><span class="flbl">'+esc(b.label||b.target)+'</span>';
+      f.addEventListener('click',()=>enterStory(b.target,'branch'));
+      trail.appendChild(f); forkEls.push({el:f, target:b.target});
+    });
+  });
+  document.getElementById('tl-a').textContent=story.tlStart||'';
+  document.getElementById('tl-b').textContent=story.tlEnd||'';
+  cardsLayer.querySelectorAll('.ixchip').forEach(b=>b.addEventListener('click',()=>{
+    if(b.dataset.act==='return'){ if(stack.length>1) history.back(); return; }
+    const via=b.dataset.via, target=b.dataset.target;
+    if(via==='portal'){
+      const ix=REG.interactives.find(x=>x.type==='portal'&&x.target===target);
+      if(ix){ triggerPortal(ix); return; }
+    }
+    enterStory(target, via||'portal');
+  }));
+}
+
+function markVisited(key){
+  visited.add(key);
+  forkEls.forEach(f=>{ if(f.target===key) f.el.classList.add('visited'); });
+}
+
+/* ============================================================
+   SCROLL MODEL — anchors, progress, smoothing
+   (single scrollY read per rAF; smoothed progress drives everything)
+   ============================================================ */
+let anchors=[], smoothP=0, rafAlive=false, READY=false;
+
+function computeAnchors(){
+  const vh=innerHeight;
+  anchors=trackSecs.map(s=>s.offsetTop + s.offsetHeight/2 - vh/2);
+}
+function rawProgress(y){
+  if(!anchors.length) return 0;
+  if(y<=anchors[0]) return 0;
+  const last=anchors.length-1;
+  if(y>=anchors[last]) return last;
+  let i=0; while(i<last && y>anchors[i+1]) i++;
+  return i+(y-anchors[i])/(anchors[i+1]-anchors[i]);
+}
+const legEased=p=>{ const i=Math.floor(p), f=p-i; return i+easeIO(Math.min(f,1)); };
+
+let __scrollAnim=0;
+function smoothScrollTo(top){
+  top=Math.max(0, Math.min(top, document.documentElement.scrollHeight-innerHeight));
+  const id=++__scrollAnim, start=scrollY, dist=top-start;
+  if(reduced || !rafAlive || Math.abs(dist)<2){ scrollTo({top, behavior:'instant'}); return; }
+  const dur=Math.min(1500, 500+Math.abs(dist)*0.12), t0=performance.now();
+  (function tick(){
+    if(id!==__scrollAnim) return;
+    const t=Math.min((performance.now()-t0)/dur,1);
+    const e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    scrollTo({top:start+dist*e, behavior:'instant'});
+    if(t<1) sched(tick);
+  })();
+}
+
+/* ============================================================
+   STORY ACTIVATION + LEVEL STACK (branch/portal navigation)
+   ============================================================ */
+const stack=[{key:START, via:null, savedY:0}];   // bottom = main timeline
+let transitioning=false, twId=0, fadeId=0, autoT=0, autoArmedY=0;
+
+function activateStory(key, y){
+  ACTIVE=key;
+  const story=DATA.stories[key];
+  REG=ensureScene(key);
+  CH=story.chapters;
+  if(autoT){ clearTimeout(autoT); autoT=0; }
+  clearHover();
+  buildDom(story);
+  computeAnchors();
+  scrollTo({top:y||0, behavior:'instant'});
+  const p0=rawProgress(y||0);
+  smoothP=reduced?Math.round(p0):legEased(p0);   // land exactly — no swoop-in from 0
+  updateChrome();
+  step(false);
+}
+
+function updateChrome(){
+  const deep=stack.length>1;
+  document.body.classList.toggle('substory', deep);
+  if(deep){
+    crumb.innerHTML=stack.map((s,i)=>i===stack.length-1
+      ? '<b>'+esc(label(s.key))+'</b>' : esc(label(s.key))).join(' &rarr; ');
+    backchip.textContent='← Back to '+label(stack[stack.length-2].key);
+  }
+}
+
+function enterStory(target, via){
+  if(transitioning || !DATA.stories[target]){ if(!DATA.stories[target]) console.warn('[engine-3d] unknown story:', target); return; }
+  stack[stack.length-1].savedY=window.scrollY;   // exact-return contract
+  stack.push({key:target, via, savedY:0});
+  history.pushState({d:stack.length, key:target, via}, '', '#s='+encodeURIComponent(target));
+  if(via==='branch') markVisited(target);
+  crossfadeSwap(()=>activateStory(target,0));
+  toast(via==='branch'
+    ? 'Detour: '+label(target)+' — your place on the main line is saved'
+    : 'Entered: '+label(target));
+}
+
+function triggerPortal(ix){
+  // Dolly the camera until the portal surface fills the frame, then crossfade.
+  if(transitioning) return;
+  if(reduced){ enterStory(ix.target,'portal'); return; }   // no dolly tweens under reduced motion
+  transitioning=true;
+  const id=++twId;
+  const from=camera.position.clone();
+  const to=ix.focus.clone().add(new THREE.Vector3(0,0,2.05));
+  const t0=performance.now();
+  (function tw(){
+    if(id!==twId) return;
+    const t=Math.min((performance.now()-t0)/820,1), e=easeIO(t);
+    camera.position.lerpVectors(from,to,e);
+    camera.lookAt(ix.focus);
+    renderer.render(REG.scene,camera);
+    if(t<1) sched(tw);
+    else { transitioning=false; enterStory(ix.target,'portal'); }
+  })();
+}
+
+function crossfadeSwap(apply){
+  // Snapshot the last rendered frame onto a 2D canvas, swap the scene under it,
+  // fade the snapshot out — a true crossfade with a single renderer.
+  if(reduced){ apply(); return; }
+  let ok=true;
+  try{
+    renderer.render(REG.scene,camera);
+    xf.width=gl.width; xf.height=gl.height;
+    xfc.drawImage(gl,0,0);
+    xf.style.display='block'; xf.style.opacity='1';
+  }catch(e){ ok=false; }
+  apply();
+  if(!ok){ xf.style.display='none'; return; }
+  const id=++fadeId, t0=performance.now();
+  sched(function f(){
+    if(id!==fadeId) return;
+    const t=Math.min((performance.now()-t0)/650,1);
+    xf.style.opacity=String(1-t);
+    if(t<1) sched(f); else xf.style.display='none';
+  });
+}
+
+function cancelTransition(){
+  twId++; fadeId++; transitioning=false;
+  xf.style.display='none';
+  if(autoT){ clearTimeout(autoT); autoT=0; }
+}
+
+/* history: one entry per story level — browser Back exits the current level */
+history.replaceState({d:1, key:START}, '', location.pathname+location.search);
+addEventListener('popstate', e=>{
+  const st=(e.state && e.state.d)? e.state : {d:1, key:START};
+  cancelTransition();
+  if(st.d < stack.length){                       // going back — restore exactly
+    while(stack.length > st.d) stack.pop();
+    const top=stack[stack.length-1];
+    crossfadeSwap(()=>activateStory(top.key, top.savedY||0));
+    if(stack.length===1) toast('Back on: '+label(top.key)+' — exactly where you left off');
+  }else if(st.d > stack.length && st.key && DATA.stories[st.key]){  // forward re-entry
+    stack[stack.length-1].savedY=window.scrollY;
+    stack.push({key:st.key, via:st.via||'portal', savedY:0});
+    if((st.via||'')==='branch') markVisited(st.key);
+    // multi-level forward jump (long-press forward menu): only the target level is
+    // known, so realign history depth to the rebuilt stack — the next Back then
+    // matches the going-back branch instead of falling between cases
+    if(st.d !== stack.length)
+      history.replaceState({d:stack.length, key:st.key, via:st.via||'portal'}, '', location.pathname+location.search);
+    crossfadeSwap(()=>activateStory(st.key,0));
+  }
+  updateChrome();
+});
+backchip.addEventListener('click',()=>{ if(stack.length>1) history.back(); });
+
+function autoReturnCheck(y){
+  // Finishing a branch auto-returns after a brief beat (SKILL.md detour contract).
+  if(stack.length<2 || stack[stack.length-1].via!=='branch' || transitioning) return;
+  const bottom=y+innerHeight >= document.documentElement.scrollHeight-26;
+  if(bottom && !autoT){
+    autoArmedY=y;
+    toast('Returning to '+label(stack[stack.length-2].key)+' …');
+    autoT=setTimeout(()=>{ autoT=0; history.back(); }, 950);
+  }else if(!bottom && autoT && y<autoArmedY-90){
+    clearTimeout(autoT); autoT=0; hideToast();
+  }
+}
+
+/* ============================================================
+   POINTER INPUT — raycast picking (pointerup; hover affordance)
+   ============================================================ */
+const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
+let hoverIx=null, px=0, py=0, pointerDirty=false, downX=0, downY=0;
+
+function pickIx(cx,cy){
+  if(!REG || !REG.hitMeshes.length) return null;
+  ndc.x=(cx/innerWidth)*2-1; ndc.y=-(cy/innerHeight)*2+1;
+  ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(REG.hitMeshes,false);
+  return hits.length?hits[0].object.userData.ix:null;
+}
+function clearHover(){
+  if(hoverIx){ hoverIx.hover=false; hoverIx=null; }
+  document.body.style.cursor='';
+}
+addEventListener('pointermove', e=>{ px=e.clientX; py=e.clientY; pointerDirty=true; }, {passive:true});
+addEventListener('pointerdown', e=>{ downX=e.clientX; downY=e.clientY; }, {passive:true});
+addEventListener('pointerup', e=>{
+  if(transitioning || !READY) return;
+  if(e.target!==gl) return;                                  // cards/chrome handle their own clicks
+  if(Math.hypot(e.clientX-downX, e.clientY-downY)>8) return; // it was a drag/scroll, not a click
+  const ix=pickIx(e.clientX, e.clientY);
+  if(!ix) return;
+  if(ix.type==='portal') triggerPortal(ix);
+  else if(ix.type==='branch') enterStory(ix.target,'branch');
+});
+
+/* ============================================================
+   FRAME LOOP — the story clock
+   ============================================================ */
+function step(smooth){
+  if(!READY || transitioning) return;
+  const y=window.scrollY;                        // THE single scroll read this frame
+  const N=CH.length;
+  const raw=rawProgress(y);
+  const target=reduced?Math.round(raw):legEased(raw);  // reduced motion: snap between stations
+  if(reduced || !smooth) smoothP=target;
+  else smoothP+=(target-smoothP)*0.085;
+
+  // camera along the dual curves
+  const u=N>1?clamp(smoothP,0,N-1)/(N-1):0;
+  camera.position.copy(REG.posCurve.getPoint(u));
+  camera.lookAt(REG.aimCurve.getPoint(u));
+
+  // spin[] objects — pure function of progress: scrubbing back unwinds them
+  for(const s of REG.spins){
+    let t=clamp((smoothP-s.from)/(s.to-s.from),0,1);
+    if(reduced) t=t>0?1:0;                       // set final rotation, skip the tween
+    s.obj.rotation[s.axis]=s.turns*2*Math.PI*easeIO(t);
+  }
+
+  // station glow by proximity; interactive rim pulse (UI affordance chrome —
+  // wall-clock like the 2D engine's marching dashes, NOT story state)
+  const now=performance.now();
+  REG.stations.forEach((st,i)=>{ st.ringMat.opacity=.22+.55*Math.max(0,1-Math.abs(smoothP-i)); });
+  for(const ix of REG.interactives){
+    if(ix.rim) ix.rim.emissiveIntensity=(ix.hover?1.2:.55)+.22*Math.sin(now/300);
+  }
+  if(pointerDirty && READY){
+    pointerDirty=false;
+    const ix=pickIx(px,py);
+    if(ix!==hoverIx){
+      if(hoverIx) hoverIx.hover=false;
+      hoverIx=ix;
+      if(ix){ ix.hover=true; document.body.style.cursor='pointer'; }
+      else document.body.style.cursor='';
+    }
+  }
+
+  // screen-space cards fade by station proximity
+  for(let i=0;i<cardEls.length;i++){
+    const el=cardEls[i], d=smoothP-i, ad=Math.abs(d);
+    const op=reduced?(Math.round(smoothP)===i?1:0):clamp((0.62-ad)/0.30,0,1);
+    el.style.opacity=op.toFixed(3);
+    el.style.visibility=op>0.02?'visible':'hidden';
+    el.style.pointerEvents=op>0.5?'auto':'none';
+    el.setAttribute('aria-hidden', op>0.5?'false':'true');
+    if(!reduced) el.style.transform='translateY('+(-d*26).toFixed(1)+'px)';
+  }
+
+  // timeline strip: fill interpolates through the chapters' tl positions so the
+  // red fill meets each tl-positioned node exactly (never index-space overshoot)
+  const tfill=document.getElementById('tfill');
+  if(tfill){
+    const pc=clamp(smoothP,0,N-1), pi=Math.floor(pc), fr=pc-pi;
+    const tlAt=k=>{ const c=CH[Math.min(k,N-1)]; return (c&&c.tl!=null)?c.tl:(N>1?k/(N-1):0); };
+    tfill.style.width=(clamp(tlAt(pi)+(tlAt(pi+1)-tlAt(pi))*fr,0,1)*100)+'%';
+  }
+  const nearest=Math.round(smoothP);
+  stripNodes.forEach((nd,i)=>nd.classList.toggle('active', i===nearest));
+
+  autoReturnCheck(y);
+  renderer.render(REG.scene,camera);
+}
+let lastRaf=0;
+function frame(){ rafAlive=true; lastRaf=performance.now(); step(true); requestAnimationFrame(frame); }
+
+/* ============================================================
+   CHROME: toast, resize, gate, boot
+   ============================================================ */
+let toastT=0;
+function toast(msg){
+  toastEl.textContent=msg; toastEl.classList.add('show');
+  if(toastT) clearTimeout(toastT);
+  toastT=setTimeout(()=>toastEl.classList.remove('show'), 2600);
+}
+function hideToast(){ toastEl.classList.remove('show'); if(toastT){ clearTimeout(toastT); toastT=0; } }
+
+addEventListener('resize',()=>{
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  computeAnchors();
+});
+/* rAF fallback: covers environments where rAF never ran (rafAlive false) AND
+   ones where it ran then wedged (stale lastRaf) — stricter than the 2D engine. */
+addEventListener('scroll',()=>{ if(!rafAlive || performance.now()-lastRaf>400) step(false); },{passive:true});
+
+function applyGate(){
+  const g=DATA.stories[START].gate; if(!g) return;
+  const set=(sel,html)=>{ const el=document.querySelector(sel); if(el&&html!=null) el.innerHTML=html; };
+  set('#gate .kicker',g.kicker); set('#gate h1',g.title);
+  set('#gate .sub',g.sub); set('#gate .prov',g.prov);
+}
+beginBtn.addEventListener('click',()=>{
+  if(beginBtn.disabled) return;
+  document.getElementById('gate').classList.add('hidden');
+  document.body.classList.add('started');
+  scrollTo({top:1, behavior:'instant'});
+});
+
+/* ---- boot ---- */
+applyGate();
+bootNote.textContent='BUILDING SCENES …';
+activateStory(START, 0);
+READY=true;
+step(false);                      // apply synchronously before the first rAF
+requestAnimationFrame(frame);
+window.__ENGINE_READY=true;
+bootNote.textContent='SCENE READY — dummy template content';
+beginBtn.disabled=false;
+beginBtn.textContent=(DATA.stories[START].gate&&DATA.stories[START].gate.button)||'Begin the story';
+
+/* verification bridge (threejs-devtools MCP / headless self-tests) */
+window.__ENGINE={
+  THREE, renderer, camera,
+  get scene(){ return REG&&REG.scene; },
+  get p(){ return smoothP; },
+  get story(){ return ACTIVE; },
+  get depth(){ return stack.length; },
+  enter:enterStory, step
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "title": "d3 Charts on the Story Clock — Engine Demo",
+  "appGlobal": "D3DemoApp",
+  "persistKey": "d3demo",
+  "background": "#060b14",
+  "d3": true,
+  "gate": {
+    "kicker": "ENGINE DEMO · D3 ON THE STORY CLOCK",
+    "title": "d3 Charts on the Story Clock",
+    "sub": "A minimal story proving d3 line and area charts animate with the timeline and scrub correctly. All data is illustrative.",
+    "button": "Play the demo",
+    "rotateNote": "↺ On a phone, turn it sideways for the full view"
+  }
+}

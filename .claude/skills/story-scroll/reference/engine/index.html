@@ -12,6 +12,9 @@
   edit everything visually. basemap.jpg is NOT bundled: fetch real imagery at the exact
   bbox in the GEO/PROJECTION section below — recipe in
   ../../../story-common/reference/basemap.md (never AI-generate a map).
+  Self-contained: zero deps, works from file://, no runtime network requests — the one
+  sanctioned exception is a {kind:'youtube'} exhibit, which injects its iframe only
+  after the reader clicks play (until then it shows a local poster/placeholder).
 -->
 <style>
   :root{
@@ -163,6 +166,33 @@
   .chart-wrap table.show{display:table}
   .chart-wrap th,.chart-wrap td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--panel-border);color:var(--ink-dim)}
   .chart-wrap svg text{font-family:var(--mono)}
+  .chart-wrap .cnote{font-family:var(--mono);font-size:10px;color:var(--ink-faint);margin-top:4px;line-height:1.5}
+
+  /* photo gallery (‹ › cycling) */
+  .media-block .mb-head .tag.gallery{background:var(--gold)}
+  .media-block .mb-head .tag.youtube{background:var(--blue)}
+  div.gallery{position:relative}
+  div.gallery img.g-img{width:100%;display:block}
+  .g-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:38px;height:38px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.35);background:rgba(5,7,10,.62);color:#fff;font-size:20px;line-height:1;cursor:pointer;transition:background .2s}
+  .g-arrow:hover{background:rgba(5,7,10,.9)}
+  .g-prev{left:10px}.g-next{right:10px}
+  .g-foot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 12px;border-top:1px solid var(--panel-border)}
+  .g-cap{font-size:12px;color:var(--ink-dim);line-height:1.45}
+  .g-count{font-family:var(--mono);font-size:10.5px;color:var(--ink-faint);white-space:nowrap}
+
+  /* YouTube click-to-load (nothing loads from YouTube until the reader presses play) */
+  .yt{position:relative;aspect-ratio:16/9;min-height:200px;overflow:hidden;
+    background:radial-gradient(90% 90% at 50% 40%, #182029 0%, #0a0e13 100%)}
+  .yt .yt-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .yt .yt-play{position:absolute;inset:0;width:100%;height:100%;border:0;background:rgba(4,6,9,.25);cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+  .yt .yt-play:hover{background:rgba(4,6,9,.08)}
+  .yt .yt-btn{width:64px;height:64px;border-radius:50%;background:rgba(255,92,92,.92);color:#fff;font-size:24px;
+    display:flex;align-items:center;justify-content:center;padding-left:5px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .yt .yt-note{font-family:var(--mono);font-size:10.5px;color:#cfd6df;background:rgba(5,7,10,.72);
+    padding:6px 12px;border-radius:4px;max-width:86%;line-height:1.5;text-align:center}
+  .yt iframe.yt-frame{position:absolute;inset:0;width:100%;height:100%;border:0}
 
   /* ---------- FINALE / CTA ---------- */
   #finale .card{border-left-color:var(--gold)}
@@ -320,13 +350,32 @@ function hbar(title, rows, note){
     rows.map(r=>`<tr><td>${r.l}</td><td>${r.d}</td></tr>`).join('')+'</tbody></table>';
   return `<div class="chart-wrap"><div class="ct"><span>${title}</span><button type="button">Table</button></div>
     <svg viewBox="0 0 ${bw} ${y+4}" width="100%" role="img" aria-label="${title}">${svg}</svg>
-    ${note?`<div style="font-family:var(--mono);font-size:10px;color:var(--ink-faint);margin-top:4px;line-height:1.5">${note}</div>`:''}${tbl}</div>`;
+    ${note?`<div class="cnote">${note}</div>`:''}${tbl}</div>`;
 }
 
 const SD = window.STORY_DATA || {pins:[],lines:[],chapters:[]};
 if(!window.STORY_DATA) console.error('story-data.js failed to load or is empty — restore from story-data.backup.js');
 const STORY = { chapters: SD.chapters };
-const EDIT = location.hash.indexOf('edit') !== -1;
+/* Soft edit gate — optional gate.editPass in story-data.js. This is a PLAIN-TEXT
+   convenience lock, NOT security: the password sits readable inside story-data.js,
+   so anyone who views source can find it. It only keeps casual visitors from
+   wandering into #edit on a shared link; real protection is access-controlled
+   hosting (story-common/reference/deploy.md). A correct entry is remembered for
+   the rest of the browser session (sessionStorage). */
+function editUnlocked(){
+  const want=String((SD.gate&&SD.gate.editPass)||'').trim();
+  if(!want) return true;
+  try{ if(sessionStorage.getItem('story-editpass')===want) return true; }catch(e){}
+  const got=prompt('This story’s editor is password-protected.\nEnter the edit password:');
+  if(got===want){ try{ sessionStorage.setItem('story-editpass',want); }catch(e){} return true; }
+  return false;
+}
+let EDIT = location.hash.indexOf('edit') !== -1;
+if(EDIT && !editUnlocked()){
+  EDIT=false;
+  /* strip #edit via replaceState (fires no hashchange) so the reload guard below can't loop */
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+}
 addEventListener('hashchange', ()=>{
   // Reload ONLY when edit mode is being entered/exited — never for chapter navigation.
   const nowEdit = location.hash.indexOf('edit') !== -1;
@@ -425,7 +474,7 @@ function buildOverlay(){
 /* ============================================================
    CARD RENDERERS
    ============================================================ */
-const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
 function mediaBlock(m){
   const cap=esc(m.caption||'');
@@ -453,7 +502,126 @@ function mediaBlock(m){
     return `<div class="media-block">${head('doc')}<div class="chat">${
       m.msgs.map(x=>`<div class="bub ${x.me?'me':'them'}"><span class="who">${esc(x.who)}${x.when?' · '+esc(x.when):''}</span>${esc(x.text)}</div>`).join('')
     }</div></div>`;
+  if(m.kind==='gallery'){
+    // multi-photo gallery cycled with ‹ › arrows (v2 pattern); per-photo captions
+    const items=(m.items||[]).filter(x=>x&&x.src);
+    if(!items.length)
+      return `<div class="media-block">${head('gallery')}<div class="media-missing">
+        <div>◈ GALLERY SLOT — no photos added yet</div>
+        <div class="why">${esc(m.missing||cap)}</div></div></div>`;
+    const first=items[0], multi=items.length>1;
+    return `<div class="media-block">${head('gallery')}
+      <div class="gallery" data-items="${esc(JSON.stringify(items))}">
+        <img class="g-img" loading="lazy" src="${esc(first.src)}" alt="${esc(first.caption||cap)}">
+        <div class="media-missing g-missing" style="display:none"></div>
+        ${multi?`<button type="button" class="g-arrow g-prev" aria-label="Previous photo">‹</button>
+        <button type="button" class="g-arrow g-next" aria-label="Next photo">›</button>`:''}
+        <div class="g-foot"><span class="g-cap">${esc(first.caption||'')}</span>${multi?`<span class="g-count">1 / ${items.length}</span>`:''}</div>
+      </div></div>`;
+  }
+  if(m.kind==='youtube'){
+    // click-to-load: the iframe is injected only after the play click (armMediaFallbacks),
+    // so the page stays offline-safe until the reader opts in. Poster must be a LOCAL file.
+    const id=String(m.id||'').trim();
+    if(!id)
+      return `<div class="media-block">${head('youtube')}<div class="media-missing">
+        <div>◈ YOUTUBE SLOT — no video id set</div>
+        <div class="why">${esc(m.missing||cap)}</div></div></div>`;
+    return `<div class="media-block">${head('youtube')}
+      <div class="yt" data-yt="${esc(id)}">
+        ${m.poster?`<img class="yt-poster" loading="lazy" src="${esc(m.poster)}" alt="${cap}">`:''}
+        <button type="button" class="yt-play" aria-label="Play video — loads it from YouTube">
+          <span class="yt-btn">▶</span>
+          <span class="yt-note">Press play to load this video from YouTube — nothing loads until you do.</span>
+        </button>
+      </div></div>`;
+  }
   return '';
+}
+
+/* ---- charts: chapter.charts[] (v2 array) + legacy chapter.chart (single bars) ----
+   Every renderer is data-driven inline SVG with direct value labels and a hidden
+   <table> twin (chart-honesty rules). The SVG is authored in its FINAL state; the
+   one-shot entrance tweens (runChartAnim / the KPI count-up path) mutate it only
+   inside rAF ticks and latch via data-done — so reduced-motion readers, scroll-backs,
+   and panes with a frozen rAF all see the finished chart. */
+function getCharts(c){
+  const out=[];
+  if(c.chart&&c.chart.rows&&c.chart.rows.length) out.push(Object.assign({type:'bar'},c.chart));
+  if(Array.isArray(c.charts)) out.push.apply(out,c.charts);
+  return out;
+}
+function renderChart(ch){
+  if(!ch) return '';
+  const t=ch.title||'', note=ch.note||'', rows=ch.rows||[];
+  if(ch.type==='bignum') return bignumChart(t,ch,note);
+  if(!rows.length) return '';
+  if(ch.type==='line') return lineChart(t,rows,note,ch.color);
+  if(ch.type==='donut') return donutChart(t,rows,note);
+  return hbar(t,rows,note);
+}
+function lineChart(title,rows,note,color){
+  const w=520, h=190, padL=30, padR=30, padT=28, padB=32, col=color||'#5aa2e8';
+  const max=Math.max.apply(null,rows.map(r=>Math.max(0,+r.v||0)).concat([1]));   // zero-based scale, honest baseline
+  const nx=i=>padL+(rows.length>1? i*(w-padL-padR)/(rows.length-1) : (w-padL-padR)/2);
+  const ny=v=>padT+(1-Math.max(0,+v||0)/max)*(h-padT-padB);
+  const pts=rows.map((r,i)=>[nx(i),ny(r.v)]);
+  const d='M '+pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L ');
+  let svg=`<line x1="${padL}" y1="${h-padB}" x2="${w-padR}" y2="${h-padB}" stroke="rgba(255,255,255,.16)"></line>`;
+  svg+=`<path class="ln" d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>`;
+  svg+=`<g class="pts">`;
+  rows.forEach((r,i)=>{
+    const x=pts[i][0], y=pts[i][1], lab=(r.d!=null&&r.d!=='')?r.d:String(r.v);
+    svg+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="${col}"></circle>`;
+    svg+=`<text x="${x.toFixed(1)}" y="${(y-10).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e8ebf0">${esc(lab)}</text>`;
+    svg+=`<text x="${x.toFixed(1)}" y="${h-padB+16}" text-anchor="middle" font-size="10" fill="#9aa4b2">${esc(r.l)}</text>`;
+  });
+  svg+=`</g>`;
+  const tbl='<table><thead><tr><th>Label</th><th>Value</th></tr></thead><tbody>'+
+    rows.map(r=>`<tr><td>${esc(r.l)}</td><td>${esc((r.d!=null&&r.d!=='')?r.d:r.v)}</td></tr>`).join('')+'</tbody></table>';
+  return `<div class="chart-wrap"><div class="ct"><span>${esc(title)}</span><button type="button">Table</button></div>
+    <svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(title)}" data-chartanim="line">${svg}</svg>
+    ${note?`<div class="cnote">${note}</div>`:''}${tbl}</div>`;
+}
+function donutChart(title,rows,note){
+  const PAL=['#5aa2e8','#e8b64c','#ff5c5c','#57b98a','#9aa4b2'];
+  const vals=rows.map(r=>Math.max(0,+r.v||0));
+  const total=vals.reduce((a,b)=>a+b,0), sum=total||1;
+  const w=520, rowH=26, h=Math.max(180, 24+rows.length*rowH);
+  const cx=95, cy=h/2, R=62, C=2*Math.PI*R;
+  let acc=0, svg='';
+  rows.forEach((r,i)=>{
+    // dasharray carries a 2px gap between adjacent slices (contrast relief);
+    // data-len/data-c let runChartAnim resweep the exact same geometry
+    const len=vals[i]/sum*C, show=Math.max(0.01,len-2);
+    svg+=`<circle class="seg" data-len="${len.toFixed(2)}" data-c="${C.toFixed(2)}" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${r.c||PAL[i%PAL.length]}" stroke-width="30" stroke-dasharray="${show.toFixed(2)} ${(C-show).toFixed(2)}" stroke-dashoffset="${(C/4-acc).toFixed(2)}"></circle>`;
+    acc+=len;
+  });
+  svg+=`<text x="${cx}" y="${cy-1}" text-anchor="middle" font-size="21" font-weight="700" fill="#e8ebf0" style="font-variant-numeric:tabular-nums">${esc(total.toLocaleString())}</text>`;
+  svg+=`<text x="${cx}" y="${cy+16}" text-anchor="middle" font-size="8.5" letter-spacing="2" fill="#6b7686">TOTAL</text>`;
+  const ly0=(h-rows.length*rowH)/2+17, lx=205;
+  rows.forEach((r,i)=>{
+    const y=ly0+i*rowH, pct=Math.round(vals[i]/sum*100);
+    const lab=(r.d!=null&&r.d!=='')?r.d:(vals[i].toLocaleString()+' · '+pct+'%');
+    svg+=`<rect x="${lx}" y="${y-9}" width="10" height="10" rx="2" fill="${r.c||PAL[i%PAL.length]}"></rect>`;
+    svg+=`<text x="${lx+18}" y="${y}" font-size="11" fill="#9aa4b2">${esc(r.l)}</text>`;
+    svg+=`<text x="${w-4}" y="${y}" text-anchor="end" font-size="11.5" font-weight="700" fill="#e8ebf0">${esc(lab)}</text>`;
+  });
+  const tbl='<table><thead><tr><th>Label</th><th>Value</th><th>Share</th></tr></thead><tbody>'+
+    rows.map((r,i)=>`<tr><td>${esc(r.l)}</td><td>${esc((r.d!=null&&r.d!=='')?r.d:vals[i])}</td><td>${Math.round(vals[i]/sum*100)}%</td></tr>`).join('')+'</tbody></table>';
+  return `<div class="chart-wrap"><div class="ct"><span>${esc(title)}</span><button type="button">Table</button></div>
+    <svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(title)}" data-chartanim="donut">${svg}</svg>
+    ${note?`<div class="cnote">${note}</div>`:''}${tbl}</div>`;
+}
+function bignumChart(title,ch,note){
+  const num=(typeof ch.value==='number'&&isFinite(ch.value))?ch.value:null;
+  const shown=(ch.d!=null&&ch.d!=='')?String(ch.d):(num!=null?num.toLocaleString():String(ch.value==null?'':ch.value));
+  const countAttrs=num!=null?` data-count="${num}" data-suffix="${esc(ch.suffix||'')}"`:'';   // rides the KPI count-up path (latched)
+  const svg=`<text x="0" y="62" font-size="52" font-weight="700" fill="${ch.color||'#ff5c5c'}" style="font-variant-numeric:tabular-nums"${countAttrs}>${esc(shown)}</text>`;
+  const tbl=`<table><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody><tr><td>${esc(title)}</td><td>${esc(shown)}</td></tr></tbody></table>`;
+  return `<div class="chart-wrap"><div class="ct"><span>${esc(title)}</span><button type="button">Table</button></div>
+    <svg viewBox="0 0 520 80" width="100%" role="img" aria-label="${esc(title)}: ${esc(shown)}">${svg}</svg>
+    ${note?`<div class="cnote">${note}</div>`:''}${tbl}</div>`;
 }
 
 function buildCard(c,i){
@@ -472,7 +640,7 @@ function buildCard(c,i){
       `<div class="ev-item"><span class="d">${esc(e.d)}</span><span class="t">${e.t}</span></div>`).join('')+`</div>`;
   }
   (c.media||[]).forEach(m=>inner+=mediaBlock(m));
-  if(c.chart&&c.chart.rows&&c.chart.rows.length) inner+=hbar(c.chart.title||'',c.chart.rows,c.chart.note||'');
+  getCharts(c).forEach(ch=>inner+=renderChart(ch));
   if(c.ctas&&c.ctas.length) inner+=`<div class="cta-row">`+c.ctas.map(x=>
     `<a class="cta" href="${x.href}" ${(x.href||'').startsWith('http')?'target="_blank" rel="noopener"':''}><div class="big">${esc(x.big)}</div><div class="small">${esc(x.small)}</div></a>`).join('')+`</div>`;
   if(c.sources&&c.sources.length){
@@ -517,6 +685,20 @@ function smoothScrollTo(top){
 }
 let anchors=[], cams=[], sections=[];
 let curX=0,curY=0,curS=.4;
+
+/* ---- ambient clock (ambient-t) ----
+   HANDOFF finding 15: ambient motion must not derive from the story/scroll clock.
+   ambientT advances by real elapsed time each rendered frame — the rAF loop OR
+   direct step() calls in rAF-frozen panes; no timers — and never from scroll
+   position, so scrubbing back and forth can't rewind or jump it. It keeps the
+   flow-line dashes marching while the camera idles between chapters, and
+   prefers-reduced-motion freezes it entirely. */
+let ambientT=0, ambPrev=performance.now();
+function tickAmbient(){
+  const now=performance.now(), dt=(now-ambPrev)/1000;
+  ambPrev=now;
+  if(!reduced) ambientT+=Math.min(dt,0.25);   // clamp long gaps (hidden tab) so dashes don't leap
+}
 
 function computeAnchors(){
   const vh=innerHeight;
@@ -563,17 +745,66 @@ function step(smooth){
   nodes.forEach((n,i)=>n.classList.toggle('active',i===nearest));
   const fillPct=STORY.chapters.length>1?(p/(STORY.chapters.length-1))*100:0;
   document.getElementById('tfill').style.width=fillPct+'%';
-  // animate flow lines
-  const dash=(performance.now()/40)%26;
+  // ambient motion (marching flow-line dashes) rides ambient-t, not the scroll clock
+  tickAmbient();
+  const dash=(ambientT*25)%26;   // 26 = the flowline dasharray period (14+12) — keep in sync
   document.querySelectorAll('.flowline').forEach(l=>l.setAttribute('stroke-dashoffset',-dash));
 }
 let rafAlive=false;
 function frame(){ rafAlive=true; step(true); requestAnimationFrame(frame); }
 
+/* one-shot chart entrance tweens (latched by the caller via data-done, so they
+   never replay on scroll-back). ALL visual mutation happens inside rAF ticks and
+   the SVG markup is authored in its FINAL state — panes with a frozen rAF (or
+   prefers-reduced-motion) simply keep the finished chart. No timers. */
+function runChartAnim(svg){
+  const kind=svg.dataset.chartanim;
+  let paint=null;
+  if(kind==='line'){
+    const p=svg.querySelector('.ln'), pts=svg.querySelector('.pts');
+    if(!p||typeof p.getTotalLength!=='function') return;
+    let L=0; try{ L=p.getTotalLength(); }catch(e){ return; }
+    if(!L) return;
+    paint=e=>{
+      p.style.strokeDasharray=L+' '+L;
+      p.style.strokeDashoffset=String(L*(1-e));
+      if(pts) pts.style.opacity=String(Math.min(1,Math.max(0,(e-0.35)/0.65)));
+    };
+  } else if(kind==='donut'){
+    const segs=Array.prototype.slice.call(svg.querySelectorAll('.seg'));
+    if(!segs.length) return;
+    const C=parseFloat(segs[0].dataset.c)||0;
+    if(!C) return;
+    paint=e=>{
+      let acc=0;
+      segs.forEach(s=>{
+        const len=(parseFloat(s.dataset.len)||0)*e, show=Math.max(0.01,len-2);
+        s.setAttribute('stroke-dasharray',show.toFixed(2)+' '+(C-show).toFixed(2));
+        s.setAttribute('stroke-dashoffset',(C/4-acc).toFixed(2));
+        acc+=len;
+      });
+    };
+  }
+  if(!paint) return;
+  const t0=performance.now(), dur=1000;
+  const tick=now=>{
+    const t=Math.min((now-t0)/dur,1), e=1-Math.pow(1-t,3);
+    paint(e);
+    if(t<1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 /* card reveal + count-ups */
 const io=new IntersectionObserver(es=>es.forEach(e=>{
   if(e.isIntersecting){
     e.target.classList.add('vis');
+    e.target.querySelectorAll('[data-chartanim]').forEach(el=>{
+      if(el.dataset.done) return;
+      el.dataset.done=1;             // latch first — never replays on scroll-back
+      if(reduced) return;            // reduced motion keeps the final-state markup
+      runChartAnim(el);
+    });
     e.target.querySelectorAll('[data-count]').forEach(el=>{
       const v=parseFloat(el.dataset.count); if(!v||el.dataset.done)return;
       el.dataset.done=1;
@@ -619,6 +850,39 @@ function armMediaFallbacks(root){
       h.style.left=r.value+'%';
     });
     wrap.style.clipPath='inset(0 0 0 50%)';
+  });
+  /* photo galleries — ‹ › cycle with wrap-around; a missing file shows its
+     labeled slot INSIDE the frame so the arrows keep working */
+  root.querySelectorAll('div.gallery').forEach(g=>{
+    let items=[]; try{ items=JSON.parse(g.dataset.items||'[]'); }catch(e){}
+    const img=g.querySelector('.g-img');
+    if(!img||!items.length) return;
+    const capEl=g.querySelector('.g-cap'), cnt=g.querySelector('.g-count'), miss=g.querySelector('.g-missing');
+    let idx=0;
+    img.addEventListener('error',()=>{ if(miss){ miss.style.display='block';
+      miss.innerHTML=`<div>◈ GALLERY SLOT — file not yet added</div><div class="fn">${esc(img.getAttribute('src')||'')}</div>`; } });
+    img.addEventListener('load',()=>{ if(miss) miss.style.display='none'; });
+    const show=n=>{
+      idx=(n+items.length)%items.length;
+      if(miss) miss.style.display='none';
+      img.src=items[idx].src; img.alt=items[idx].caption||'';
+      if(capEl) capEl.textContent=items[idx].caption||'';
+      if(cnt) cnt.textContent=(idx+1)+' / '+items.length;
+    };
+    const pv=g.querySelector('.g-prev'), nx=g.querySelector('.g-next');
+    if(pv) pv.addEventListener('click',()=>show(idx-1));
+    if(nx) nx.addEventListener('click',()=>show(idx+1));
+  });
+  /* YouTube click-to-load — the iframe below is the engine's ONE sanctioned
+     runtime network request, and it exists only after this click */
+  root.querySelectorAll('.yt').forEach(box=>{
+    const poster=box.querySelector('.yt-poster');
+    if(poster) poster.addEventListener('error',()=>{ poster.style.display='none'; },{once:true});
+    const play=box.querySelector('.yt-play');
+    if(play) play.addEventListener('click',()=>{
+      const id=box.dataset.yt||'';
+      box.innerHTML=`<iframe class="yt-frame" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0" title="YouTube video player" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    },{once:true});
   });
   root.querySelectorAll('.chart-wrap .ct button').forEach(b=>{
     b.addEventListener('click',()=>b.closest('.chart-wrap').querySelector('table').classList.toggle('show'));
@@ -690,7 +954,7 @@ function readGateDefaults(){
     button: q('#beginBtn')     ? q('#beginBtn').textContent   : 'Begin the story',
     tlStart: q('#tstrip .yr')  ? q('#tstrip .yr').textContent : '',
     tlEnd: (document.querySelectorAll('#tstrip .yr')[1]||{}).textContent || '',
-    bg:'', bgKind:'auto', bgOpacity:0.35, bgFit:'cover', bgPosX:50, bgPosY:50, bgZoom:1
+    bg:'', bgKind:'auto', bgOpacity:0.35, bgFit:'cover', bgPosX:50, bgPosY:50, bgZoom:1, editPass:''
   };
 }
 function applyGate(){
@@ -740,7 +1004,7 @@ function rerenderChapter(i){
   sec.innerHTML=buildCard(c,i);
   const card=sec.querySelector('.card');
   card.classList.add('vis');
-  card.querySelectorAll('[data-count]').forEach(el=>el.dataset.done=1);
+  card.querySelectorAll('[data-count],[data-chartanim]').forEach(el=>el.dataset.done=1);
   armMediaFallbacks(sec);
   edAddOpenBtn(sec,i);
   computeAnchors();
@@ -859,10 +1123,20 @@ function fSrc(label,obj,key){
 }
 
 /* ---- media item editor ---- */
-const ED_KINDS=[['image','photo / screenshot'],['video','video'],['audio','audio'],['ba','before / after slider'],['chat','chat bubbles (typed text)']];
+const ED_KINDS=[['image','photo / screenshot'],['gallery','photo gallery (‹ › arrows)'],['video','video file'],['youtube','YouTube (loads only when clicked)'],['audio','audio'],['ba','before / after slider'],['chat','chat bubbles (typed text)']];
 function edMediaItem(box,m,idx,repaint){
-  box.append(fSelect('type',m.kind,ED_KINDS,v=>{ m.kind=v; if(v==='chat')m.msgs=m.msgs||[]; repaint(); }));
-  if(m.kind==='ba'){
+  box.append(fSelect('type',m.kind,ED_KINDS,v=>{ m.kind=v; if(v==='chat')m.msgs=m.msgs||[]; if(v==='gallery')m.items=m.items||[]; repaint(); }));
+  if(m.kind==='gallery'){
+    box.append(fText('caption (header bar)',m.caption,v=>m.caption=v,true),
+      fList('photos (readers cycle these with ‹ ›)',m.items=m.items||[],(b,x)=>{
+        b.append(fSrc('photo',x,'src'),
+                 fText('caption for this photo',x.caption,v=>x.caption=v,true));
+      },()=>({src:'',caption:''})));
+  } else if(m.kind==='youtube'){
+    box.append(fText('YouTube video id — the 11 characters after "v=" in the video’s address',m.id,v=>m.id=v),
+      fText('caption (header bar)',m.caption,v=>m.caption=v,true),
+      fSrc('local preview image shown before play (optional — keeps the page offline until clicked)',m,'poster'));
+  } else if(m.kind==='ba'){
     box.append(fSrc('BEFORE photo',m,'before'), fSrc('AFTER photo',m,'after'),
       fText('before label',m.beforeTag,v=>m.beforeTag=v), fText('after label',m.afterTag,v=>m.afterTag=v),
       fText('caption',m.caption,v=>m.caption=v,true));
@@ -881,6 +1155,29 @@ function edMediaItem(box,m,idx,repaint){
   }
 }
 
+/* ---- chart item editor (charts[] — every type editable AND addable, including on
+        chapters born without any chart; legacy chart:{} is migrated in openPanel) ---- */
+const ED_CHART_TYPES=[['bar','horizontal bars'],['line','line over time'],['donut','donut — shares of a whole'],['bignum','one big number']];
+function edChartItem(box,ch,idx,repaint){
+  box.append(fSelect('chart type',ch.type||'bar',ED_CHART_TYPES,v=>{ ch.type=v; if(v!=='bignum')ch.rows=ch.rows||[]; repaint(); }));
+  box.append(fText('title',ch.title,v=>ch.title=v));
+  if((ch.type||'bar')==='bignum'){
+    box.append(fNum('the number (drives the one-time count-up)',ch.value,v=>ch.value=v),
+      fText('text shown instead (optional — e.g. $5.65M; keep it short)',ch.d,v=>ch.d=v),
+      fText('suffix while counting (e.g. %)',ch.suffix,v=>ch.suffix=v));
+  } else {
+    const noun=ch.type==='donut'?'slices':(ch.type==='line'?'points':'bars');
+    box.append(fList(noun,ch.rows=ch.rows||[],(b,x)=>{
+      b.append(fText('label',x.l,v=>x.l=v),
+               fNum('value',x.v,v=>x.v=v??0),
+               fText('value label shown (optional)',x.d,v=>x.d=v));
+      if(ch.type!=='line') b.append(fText('color (e.g. #5aa2e8)',x.c,v=>x.c=v));
+    },()=>(ch.type==='line'?{l:'',v:0,d:''}:{l:'',v:0,d:'',c:'#5aa2e8'})));
+    if(ch.type==='line') box.append(fText('line color (e.g. #5aa2e8)',ch.color,v=>ch.color=v));
+  }
+  box.append(fText('footnote',ch.note,v=>ch.note=v,true));
+}
+
 /* ---- the editing panel ---- */
 /* ---- add / delete info boxes + live map aiming ---- */
 let edSeq=0;
@@ -895,7 +1192,7 @@ function edNewChapter(refCam){
   return { key:'box'+edSeq+'_'+Math.floor(performance.now()%100000),
     short:'New box', kicker:'New section', when:'', align:'', title:'New info box',
     lede:'Write the lead paragraph here. You can use <strong>bold</strong> and <a href="https://example.com" target="_blank">links</a>.',
-    paras:[], kpis:[], events:[], media:[], sources:[], quote:{text:'',by:'',src:''}, cam };
+    paras:[], kpis:[], events:[], media:[], charts:[], sources:[], ctas:[], quote:{text:'',by:'',src:''}, cam };
 }
 function edAddChapter(){
   const idx = edCur>=0 ? edCur+1 : STORY.chapters.length;
@@ -922,7 +1219,7 @@ function rebuildStory(reopenIdx){
   layoutChapters();
   if(EDIT){
     document.querySelectorAll('.card').forEach(el=>el.classList.add('vis'));
-    document.querySelectorAll('[data-count]').forEach(el=>el.dataset.done=1);
+    document.querySelectorAll('[data-count],[data-chartanim]').forEach(el=>el.dataset.done=1);
     sections.forEach((sec,i)=>edAddOpenBtn(sec,i));
   }
   edDraft();
@@ -1027,6 +1324,7 @@ function openGatePanel(){
   p.append(fText('subtitle',g.sub,v=>{g.sub=v; gq();},true));
   p.append(fText('“drawn from” line — HTML ok',g.prov,v=>{g.prov=v; gq();},true));
   p.append(fText('button text',g.button,v=>{g.button=v; gq();}));
+  p.append(fText('edit password (optional) — with one set, opening #edit asks for it once per browser session. Stored as PLAIN TEXT in story-data.js: a courtesy lock, NOT security.',g.editPass,v=>{ g.editPass=v; edQueue(); }));
   const tlRow=edEl('div','ed-row');
   const tlA=fText('timeline strip — left label',g.tlStart,v=>{g.tlStart=v; gq();});
   const tlB=fText('timeline strip — right label',g.tlEnd,v=>{g.tlEnd=v; gq();});
@@ -1069,7 +1367,12 @@ function openGatePanel(){
 function openPanel(i){
   edCur=i;
   const c=STORY.chapters[i];
-  ['paras','kpis','events','media','sources'].forEach(k=>c[k]=c[k]||[]);
+  ['paras','kpis','events','media','sources','ctas'].forEach(k=>c[k]=c[k]||[]);
+  /* migrate the legacy single chart into charts[] so the panel edits ONE shape;
+     the next save then writes charts[] (the render path accepts both forever) */
+  if(c.chart){ const legacy=Object.assign({type:'bar'},c.chart); delete c.chart;
+    c.charts=[legacy].concat(Array.isArray(c.charts)?c.charts:[]); }
+  c.charts=Array.isArray(c.charts)?c.charts:[];
   c.quote=c.quote||{text:'',by:'',src:''};
   c.cam=c.cam||{x:1500,y:1280,s:.6};
   let p=document.getElementById('ed-panel'); if(p)p.remove();
@@ -1105,23 +1408,15 @@ function openPanel(i){
 
   p.append(fList('media — photos, videos, audio, sliders, chats',c.media,edMediaItem,()=>({kind:'image',src:'',caption:''})));
 
-  if(c.chart&&c.chart.rows){
-    const ch=edEl('div','ed-list'); ch.append(edEl('div','ed-lh','chart'));
-    ch.append(fText('chart title',c.chart.title,v=>c.chart.title=v),
-              fText('footnote',c.chart.note,v=>c.chart.note=v,true),
-              fList('bars',c.chart.rows,(b,x)=>{
-                b.append(fText('label',x.l,v=>x.l=v), fNum('value (sets bar length)',x.v,v=>x.v=v??0),
-                         fText('value label shown',x.d,v=>x.d=v), fText('color (e.g. #ff5c5c)',x.c,v=>x.c=v));
-              },()=>({l:'',v:0,d:'',c:'#5aa2e8'})));
-    p.append(ch);
-  }
+  p.append(fList('charts — add any number, of any type',c.charts,edChartItem,
+    ()=>({type:'bar',title:'New chart',rows:[],note:''})));
 
   p.append(fList('source chips (add a URL to make one a clickable link)',c.sources,(b,x)=>{
     b.append(fText('label',x.label,v=>x.label=v), fText('link URL (optional)',x.url,v=>x.url=v),
              fCheck('highlight gold',x.hot,v=>x.hot=v));
   },()=>({label:''})));
 
-  if(c.ctas) p.append(fList('big buttons (calls to action)',c.ctas,(b,x)=>{
+  p.append(fList('big buttons (calls to action)',c.ctas,(b,x)=>{
     b.append(fText('big text',x.big,v=>x.big=v), fText('small text',x.small,v=>x.small=v),
              fText('link (mailto:, tel:, or https://)',x.href,v=>x.href=v));
   },()=>({big:'',small:'',href:''})));

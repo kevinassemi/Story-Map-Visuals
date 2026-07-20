@@ -2,6 +2,10 @@
    ALL site content lives in this one file as window.STORY_DATA; index.html is the
    content-free engine that renders it. Edit visually via index.html#edit (the editor
    rewrites this file), or by hand here. Keep a story-data.backup.js beside it.
+   gate.editPass: "" = the editor opens freely; set a word to soft-lock #edit behind
+   a prompt (PLAIN TEXT — a courtesy gate, not security; see README.md).
+   Charts: chapters[].charts is an array of {type:'bar'|'line'|'donut'|'bignum', …};
+   the legacy single chapters[].chart {title,rows,note} still renders (as bars).
    Camera coords are world pixels under the projection in index.html:
    bbox -123.6,36.98,-121.2,38.6 · 3000x2560 · x=(lon+123.6)*1250 · y=(38.6-lat)*1580.25 */
 window.STORY_DATA = {
@@ -15,7 +19,8 @@ window.STORY_DATA = {
   "tlEnd": "2025",
   "bg": "",
   "bgKind": "auto",
-  "bgOpacity": 0.35
+  "bgOpacity": 0.35,
+  "editPass": ""
  },
  "pins": [
   { "lon": -122.478, "lat": 37.819, "name": "GOLDEN GATE", "sub": "a pin visible during chapters 0 and 4", "ch": "0,4", "color": "#e8b64c" },
@@ -58,8 +63,8 @@ window.STORY_DATA = {
    "tl": 0.18,
    "cam": { "x": 1471, "y": 1222, "s": 1.15 },
    "align": "left",
-   "title": "A chapter built on KPis and a chart",
-   "lede": "KPI tiles count up on first view; the chart renders from plain data rows with a table twin for accessibility. Real numbers only — ranges stay ranges (see the skill's chart-honesty rules).",
+   "title": "A chapter built on KPIs and charts of every type",
+   "lede": "KPI tiles count up on first view. Below them, <strong>charts</strong> holds any number of charts — bar, line, donut, or one big number — each drawn from plain data rows with direct value labels and a Table button (the accessible twin). Entrance animations run once, then latch: scrolling away and back never replays them. Real numbers only — ranges stay ranges (see the skill's chart-honesty rules).",
    "paras": [],
    "quote": { "text": "", "by": "", "src": "" },
    "kpis": [
@@ -70,14 +75,46 @@ window.STORY_DATA = {
    "events": [],
    "media": [],
    "chart": {
-    "title": "Example horizontal bar chart",
+    "title": "Example horizontal bar chart (the legacy single-chart field)",
     "rows": [
      { "l": "First item", "v": 42, "d": "42 units", "c": "#5aa2e8" },
      { "l": "Second item", "v": 118, "d": "118 units", "c": "#e8b64c" },
      { "l": "Third item", "v": 77, "d": "77 units", "c": "#ff5c5c" }
     ],
-    "note": "v sets bar length · d is the printed label · the Table button reveals the accessible twin."
+    "note": "v sets bar length · d is the printed label. This uses the older single chart:{} field, which still renders — new stories should use the charts:[] list below (the editor migrates this one automatically when you edit this chapter)."
    },
+   "charts": [
+    {
+     "type": "line",
+     "title": "A line chart (charts[] · type:line)",
+     "color": "#5aa2e8",
+     "rows": [
+      { "l": "2020", "v": 12 },
+      { "l": "2021", "v": 34 },
+      { "l": "2022", "v": 29, "d": "29 units" },
+      { "l": "2023", "v": 55 },
+      { "l": "2024", "v": 71 }
+     ],
+     "note": "Every point carries a direct value label (set d to override the printed text). The line draws itself on first view, from a zero-based scale."
+    },
+    {
+     "type": "donut",
+     "title": "A donut chart (charts[] · type:donut)",
+     "rows": [
+      { "l": "First share", "v": 46, "c": "#5aa2e8" },
+      { "l": "Second share", "v": 31, "c": "#e8b64c" },
+      { "l": "Everything else", "v": 23, "c": "#6b7686", "d": "23 · 23% — gray for “the rest”" }
+     ],
+     "note": "Slices sweep in once; the legend prints every value and share; the center shows the total of the v values."
+    },
+    {
+     "type": "bignum",
+     "title": "One big number (charts[] · type:bignum)",
+     "value": 5650000,
+     "d": "$5.65M",
+     "note": "value drives the one-time count-up; d is the text finally shown (leave it empty to show the number itself). Latches after first view."
+    }
+   ],
    "sources": [ { "label": "DATA · where these numbers come from", "hot": true } ]
   },
   {
@@ -89,14 +126,20 @@ window.STORY_DATA = {
    "cam": { "x": 1600, "y": 1271, "s": 1.0 },
    "align": "",
    "title": "Every media exhibit type, in one chapter",
-   "lede": "None of these files exist yet, so each block renders its labeled EVIDENCE SLOT placeholder — the site never looks broken while media is pending. Drop real files in media/ (or use the editor's 📁 pick button, which copies them for you).",
+   "lede": "None of these files exist yet, so the file-based blocks render their labeled EVIDENCE SLOT placeholders — the site never looks broken while media is pending. Drop real files in media/ (or use the editor's 📁 pick button, which copies them for you). The gallery cycles with ‹ › arrows; the YouTube block needs no file at all and loads nothing from YouTube until the reader presses play.",
    "paras": [],
    "quote": { "text": "", "by": "", "src": "" },
    "kpis": [],
    "events": [],
    "media": [
     { "kind": "image", "src": "media/example-photo.jpg", "caption": "A photo exhibit — caption text sits in the header bar.", "missing": "Describe what belongs here so the placeholder still tells the story." },
+    { "kind": "gallery", "caption": "A photo gallery — ‹ › arrows cycle the photos; each has its own caption.", "missing": "List what the gallery will show once its photos are added.", "items": [
+      { "src": "media/example-gallery-1.jpg", "caption": "First photo of the set — the counter shows 1 / 3." },
+      { "src": "media/example-gallery-2.jpg", "caption": "Second photo — this caption swaps in with it." },
+      { "src": "media/example-gallery-3.jpg", "caption": "Third photo — the arrows wrap around at the ends." }
+    ] },
     { "kind": "video", "src": "media/example-clip.mp4", "poster": "media/example-poster.jpg", "caption": "A video exhibit with an optional poster frame.", "missing": "Short description of the missing clip." },
+    { "kind": "youtube", "id": "aqz-KE-bpKQ", "poster": "media/example-yt-poster.jpg", "caption": "A YouTube exhibit — the page stays offline until the reader presses play; only then is the YouTube player loaded. This id points at a public demo film (Big Buck Bunny) — replace it with your video's id, and keep the optional poster a LOCAL file.", "missing": "Name the video this block will hold." },
     { "kind": "audio", "src": "media/example-call.m4a", "caption": "An audio exhibit — preload=metadata keeps it gesture-safe.", "missing": "e.g. a recorded call, with date." },
     { "kind": "ba", "before": "media/example-before.jpg", "after": "media/example-after.jpg", "beforeTag": "BEFORE", "afterTag": "AFTER", "caption": "A before/after slider — drag the handle." },
     { "kind": "chat", "caption": "A typed chat exhibit — structured data, not a screenshot, so it stays editable and accessible.", "msgs": [
@@ -139,7 +182,7 @@ window.STORY_DATA = {
    "align": "center",
    "accent": "#e8b64c",
    "title": "A closing chapter with calls to action",
-   "lede": "The finale zooms wide, centers the card, and offers the reader something to do next. CTAs take https://, mailto:, or tel: links.",
+   "lede": "The finale zooms wide, centers the card, and offers the reader something to do next. CTAs take https://, mailto:, or tel: links. (Chapters born without CTAs or charts aren't stuck that way — the editor's ＋ add buttons can add either to any chapter.)",
    "paras": [
     "Wrap up the story here — what it means, and what the reader should take away."
    ],

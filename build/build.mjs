@@ -4,6 +4,11 @@
 //   node build/build.mjs <story> [--single] [--multi]
 //   (defaults to the "water-abundance" story and builds both)
 //
+// Script layers, in load order: React → d3 (config "d3": true only) →
+// engine/animations.jsx → engine/story-kit.jsx (when present) →
+// engine/d3-charts.jsx (d3 stories only) → stories/<story>/story.jsx.
+// assets/basemap.jpg is optional (synthetic-backdrop stories build without it).
+//
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -45,10 +50,21 @@ const trans = (p) => babel.transformSync(fs.readFileSync(p, 'utf8'), {
   compact: false, comments: false, filename: p,
 }).code;
 const engine = trans(path.join(ROOT, 'engine', 'animations.jsx'));
+// Optional engine layers: the story kit (shared chrome/Director machinery) is
+// bundled whenever it exists; d3 + the chart adapter only when the story's
+// config.json opts in with "d3": true (keeps non-chart stories lean).
+const kitPath = path.join(ROOT, 'engine', 'story-kit.jsx');
+const kit = fs.existsSync(kitPath) ? trans(kitPath) : '';
+const wantD3 = !!cfg.d3;
+const d3lib = wantD3 ? fs.readFileSync(path.join(NM, 'd3/dist/d3.min.js'), 'utf8') : '';
+const d3ChartsPath = path.join(ROOT, 'engine', 'd3-charts.jsx');
+const d3Charts = wantD3 && fs.existsSync(d3ChartsPath) ? trans(d3ChartsPath) : '';
 const storySrc = trans(path.join(SDIR, 'story.jsx'));
 
 // ---------- assets ----------
-const basemap = fs.readFileSync(path.join(SDIR, 'assets', 'basemap.jpg'));
+// basemap.jpg is optional — vector/synthetic-backdrop stories build without one.
+const basemapPath = path.join(SDIR, 'assets', 'basemap.jpg');
+const basemap = fs.existsSync(basemapPath) ? fs.readFileSync(basemapPath) : null;
 const audioDir = path.join(SDIR, 'assets', 'audio');
 const audioIds = fs.existsSync(audioDir)
   ? fs.readdirSync(audioDir).filter((f) => /^narration-.*\.mp3$/.test(f)).map((f) => f.replace(/^narration-|\.mp3$/g, ''))
@@ -141,7 +157,10 @@ ${TICKET}
 <script>${react}</script>
 <script>${reactDom}</script>
 ${extraGlobals}
+${wantD3 ? `<script>${d3lib}</script>` : ''}
 <script>;(function(){\n${engine}\n})();</script>
+${kit ? `<script>;(function(){\n${kit}\n})();</script>` : ''}
+${d3Charts ? `<script>;(function(){\n${d3Charts}\n})();</script>` : ''}
 <script>;(function(){\n${storyCode}\n})();</script>
 <script>${MOUNT}</script>
 <script>${GATEJS}</script>
@@ -154,10 +173,10 @@ if (wantSingle) {
   let s = storySrc
     .replace(/(["'])ca-basemap\.jpg\1/g, 'window.__BASEMAP')
     .replace(/(["'])audio\/narration-(\w+)\.wav\1/g, 'window.__AUDIO["$2"]');
-  const BASEMAP = 'data:image/jpeg;base64,' + basemap.toString('base64');
+  const BASEMAP = basemap ? 'data:image/jpeg;base64,' + basemap.toString('base64') : null;
   const AUDIO = {};
   for (const id of audioIds) AUDIO[id] = 'data:audio/mpeg;base64,' + fs.readFileSync(path.join(audioDir, `narration-${id}.mp3`)).toString('base64');
-  const globals = `<script>window.__BASEMAP=${JSON.stringify(BASEMAP)};window.__AUDIO=${JSON.stringify(AUDIO)};</script>`;
+  const globals = `<script>${BASEMAP ? `window.__BASEMAP=${JSON.stringify(BASEMAP)};` : ''}window.__AUDIO=${JSON.stringify(AUDIO)};</script>`;
   const html = page(s, { preload: '' }, globals);
   fs.writeFileSync(path.join(DIST, `${STORY}.html`), html);
   console.log(`dist/${STORY}.html  (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(2)} MB, single self-contained file)`);
@@ -168,12 +187,12 @@ if (wantMulti) {
   const out = path.join(DIST, STORY);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, 'audio'), { recursive: true });
-  fs.writeFileSync(path.join(out, 'basemap.jpg'), basemap);
+  if (basemap) fs.writeFileSync(path.join(out, 'basemap.jpg'), basemap);
   for (const id of audioIds) fs.copyFileSync(path.join(audioDir, `narration-${id}.mp3`), path.join(out, 'audio', `narration-${id}.mp3`));
   let s = storySrc
     .replace(/(["'])ca-basemap\.jpg\1/g, '"basemap.jpg"')
     .replace(/(["'])audio\/narration-(\w+)\.wav\1/g, '"audio/narration-$2.mp3"');
-  const html = page(s, { preload: '<link rel="preload" as="image" href="basemap.jpg">' }, '');
+  const html = page(s, { preload: basemap ? '<link rel="preload" as="image" href="basemap.jpg">' : '' }, '');
   fs.writeFileSync(path.join(out, 'index.html'), html);
-  console.log(`dist/${STORY}/  (index.html ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB + basemap + ${audioIds.length} audio files — upload this folder to any static host)`);
+  console.log(`dist/${STORY}/  (index.html ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB${basemap ? ' + basemap' : ''} + ${audioIds.length} audio files — upload this folder to any static host)`);
 }

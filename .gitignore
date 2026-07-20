@@ -4,4 +4,3 @@ dist/
 *.log
 npm-debug.log*
 .env
-package-lock.json

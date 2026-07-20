@@ -39,26 +39,28 @@ Fixes marked ✅ were applied directly to the docs in this same session.
    explicitly as the one exception (data state must still be story-clock-correct).
 10. **Scroll editor has no password** (hash + local-only pencil); requirements say
     password-gated. The deployed recharge-3d admin-token flow IS the password-gated
-    reference for live sites (✅ recorded in `editing-contract.md`); the local v1
-    engine gains its soft gate in step 2.
+    reference for live sites (✅ recorded in `editing-contract.md`).
+    **RESOLVED 2026-07-20 (step-2 slice):** the vendored engine now supports an
+    optional `gate.editPass` soft gate (sessionStorage-remembered, explicitly
+    labeled not-security).
 
 ## Coverage vs platform-requirements (contract ⇄ implementation)
 
-| Requirement | Docs | Engines today |
+| Requirement | Docs | Engines today *(updated after the 2026-07-20 step-2 slice)* |
 | --- | --- | --- |
 | Two modes + mode picker | ✅ both SKILL.mds | n/a |
 | Hybrid-aerial default + simpler-base switch | ✅ basemap.md | switch: ✗ (step 2) |
-| Edit text AND numbers | ✅ contract | scroll ✅ / map ✗ |
-| Camera/timing editing (Director) | ✅ | map ✅ (hormuz) / scroll ✅ (cam picker) |
-| Persist in-browser AND export JSON | ✅ | scroll ✅ / map ✗ |
-| Declarative charts: bars, dumbbell, line, donut, KPI | ✅ chart-honesty | v1: bars+KPI; v2 (recharge): +line, donut, bignum; dumbbell ✗ |
-| d3 charts on story clock | ✅ rule 7 | ✗ (step 2) |
-| Photo galleries | ✅ media-exhibits | v2 ✅ (‹ › cycling) / v1 ✗ |
+| Edit text AND numbers | ✅ contract | scroll ✅ / map ✗ (story-kit landed; stories not yet migrated) |
+| Camera/timing editing (Director) | ✅ | map ✅ (hormuz + story-kit) / scroll ✅ (cam picker) |
+| Persist in-browser AND export JSON | ✅ | scroll ✅ / map ✗ (step 2, schema §6) |
+| Declarative charts: bars, dumbbell, line, donut, KPI | ✅ chart-honesty | v1 engine: bar/line/donut/bignum + KPI ✅; dumbbell ✗ (schema specced) |
+| d3 charts on story clock | ✅ rule 7 | ✅ engine/d3-charts.jsx + stories/d3-demo |
+| Photo galleries | ✅ media-exhibits | ✅ both lineages (v1 gallery kind; v2 ‹ › cycling) |
 | Local video | ✅ | ✅ |
-| YouTube click-to-load | ✅ | ✗ both (step 2) |
-| Backdrop modes 2–4 (video-scrub, live 3D, depth-scroll) | ✅ (this session) | video-scrub ✅ live (recharge); live-3D ✅ predecessor; depth-scroll ✗ (design ready) |
-| Scroll-spin objects, portals | ✅ (this session) | ✗ (design ready) |
-| Multi-story + branching timelines | ✅ (this session) | ✗ (design ready) |
+| YouTube click-to-load | ✅ | scroll ✅ / map ✗ |
+| Backdrop modes 2–4 (video-scrub, live 3D, depth-scroll) | ✅ (this session) | video-scrub ✅ live (recharge); live-3D ✅ predecessor; depth-scroll ✅ reference/engine-3d |
+| Scroll-spin objects, portals | ✅ (this session) | ✅ reference/engine-3d (spin unwind + click portal verified) |
+| Multi-story + branching timelines | ✅ (this session) | ✅ reference/engine-3d (exact-return verified); unified container specced in story-schema.md |
 | Live no-code publish (admin/KV/R2) | ✅ contract | ✅ recharge-3d |
 
 ## Schema reconciliation (new, first-class step-2 concern)

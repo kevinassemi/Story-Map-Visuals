@@ -36,16 +36,20 @@ story-scroll; "video-like / plays itself / narrated tour" → story-map.
 
 **Canonical working reference:** the engine vendored at `reference/engine/` in this
 skill — a complete, production-quality story site with dummy template content. **Copy it
-and adapt** rather than rebuilding from scratch. `index.html` is the engine (~1,200
+and adapt** rather than rebuilding from scratch. `index.html` is the engine (~1,470
 lines, zero deps, works from file://); `story-data.js` is all content (replace the dummy
-chapters); `media/` holds exhibits.
+chapters); `media/` holds exhibits. The **depth-scroll 3D reference** lives beside it at
+`reference/engine-3d/` (needs any localhost server — ES modules don't load from
+file://).
 
-**Schema versions:** the vendored engine is the v1 schema (`cam{x,y,s}` map camera,
-single `chart`). A **v2 lineage** exists in Kevin's deployed recharge-3d build
-(video-scrub backdrop; `vt` stop seconds, free card `pos{x,y}%` + `w`, `charts[]`
-array with `type: bar|line|donut|bignum`, per-chapter + gate `links[]`, `hud` corner
-title, media galleries cycled with ‹ › arrows, import/export). Prefer v2 field shapes
-for new fields; unifying v1/v2 is a step-2 platform task — don't invent a third shape.
+**Schema versions:** the vendored engine speaks the v1 schema (`cam{x,y,s}` map camera)
+**plus the v2 upgrades ported into it**: `charts[]` with `type: bar|line|donut|bignum`
+(legacy single `chart` still renders and is migrated by the editor), `gallery` and
+`youtube` media kinds, and an optional `gate.editPass` soft gate. The **v2 lineage**
+(Kevin's deployed recharge-3d build) additionally has the video-scrub backdrop (`vt`
+stop seconds), free card `pos{x,y}%` + `w`, per-chapter + gate `links[]`, and a `hud`
+corner title. Prefer v2 field shapes for new fields; full unification is specced in
+`docs/story-schema.md` — don't invent a third shape.
 
 ## Architecture (from the reference implementation)
 
@@ -69,15 +73,20 @@ for new fields; unifying v1/v2 is a step-2 platform task — don't invent a thir
    default**: Esri World_Imagery export at the EXACT bbox your linear lon/lat→px
    projection assumes — fetch recipe + the hybrid/simpler-base rule in
    `../story-common/reference/basemap.md`. Never AI-generate a map.
-5. **Media exhibits with graceful fallback.** Kinds: `image`, `video`, `audio`,
-   `ba` (before/after clip-path slider), `chat` (typed message bubbles). A missing
-   file renders a labeled dashed "EVIDENCE SLOT" placeholder naming the expected
-   path — the site never looks broken. Shared kinds list, file prep, and
-   consent/size cautions: `../story-common/reference/media-exhibits.md`.
-6. **Charts are data, not markup.** `chart: {title, rows:[{l,v,d,c}], note}` rendered
-   to inline SVG horizontal bars with direct value labels + a hidden `<table>` twin
-   toggle for accessibility. Ranges stay ranges; never fabricate midpoints. Full
-   shared rules: `../story-common/reference/chart-honesty.md`.
+5. **Media exhibits with graceful fallback.** Seven kinds: `image`, `gallery`
+   (multi-photo, ‹ › wrap-around cycling with per-photo captions + n/total counter),
+   `video`, `youtube` (click-to-load: local poster/placeholder until the reader
+   presses play, then a youtube-nocookie iframe), `audio`, `ba` (before/after
+   clip-path slider), `chat` (typed message bubbles). A missing file renders a
+   labeled dashed "EVIDENCE SLOT" placeholder naming the expected path — the site
+   never looks broken. Shared kinds list, file prep, and consent/size cautions:
+   `../story-common/reference/media-exhibits.md`.
+6. **Charts are data, not markup.** `charts: [{type:'bar'|'line'|'donut'|'bignum',
+   title, rows|value, note}]` rendered as data-driven inline SVG with direct value
+   labels + a hidden `<table>` twin toggle for accessibility (legacy single
+   `chart:{title,rows,note}` still renders as bars). Entrance tweens latch and never
+   replay on scroll-back. Ranges stay ranges; never fabricate midpoints. Full shared
+   rules: `../story-common/reference/chart-honesty.md`.
 7. **Data integrity for serious/legal content.** Verbatim quotes over paraphrase;
    cite a source chip on every panel; label uncorroborated claims in the copy itself
    ("per X's account, not yet independently corroborated"). Full shared rules:
@@ -94,10 +103,10 @@ file:// / localhost — auto-hidden on public deploys). Implement ALL of:
 
 - **Per-chapter side panel**: every field editable, HTML allowed in text (links =
   `<a href target=_blank>`), list editors (add/remove/reorder) for paras, KPIs,
-  events, media, chart bars, sources (URL → clickable chip), CTAs. **Known v1 gap:**
-  the chart and CTA editors render only when the chapter already HAS a `chart`/`ctas`
-  field — the panel can't add one to a chapter born without it (edit the data file,
-  or seed new chapters with empty `chart`/`ctas`). Fix properly in step 2.
+  events, media (all seven kinds), charts of every type, sources (URL → clickable
+  chip), CTAs. The charts and CTAs lists are always present — a chapter born without
+  either can gain them in the panel (the old v1 gap is fixed; opening a legacy
+  single-`chart` chapter migrates it to `charts[]` on the next save).
 - **Add / delete / reorder info boxes**: ✚ inserts after current; 🗑 deletes; ↑/↓ on
   each card swap order — **remap any global pin/line chapter indices on every
   insert/delete/swap** (this is the classic bug; see `shiftPinCh`/`edSwapPinCh`).
