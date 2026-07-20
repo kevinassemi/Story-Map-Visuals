@@ -16,7 +16,10 @@ laptop has none of those. Local copies exist so the skills also fire in Claude s
 *outside* this repo. Inside this repo, Claude reads `.claude/skills/` directly, so the
 repo copy is always live here.
 
-## One-time import (bringing your local skills into the repo)
+## One-time import (bringing your local skills into the repo) — ✅ DONE 2026-07-20
+
+*(Kept for reference; the import + unification below are complete. Repo leads now —
+use the Ongoing workflow.)*
 
 Your local `story-scroll` and `story-map` may be **ahead** of the repo (e.g. the
 "start with a hybrid aerial map" rule). Import them once, merge, and from then on the

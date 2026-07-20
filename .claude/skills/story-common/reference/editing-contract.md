@@ -25,6 +25,12 @@ Director panel (see `../../story-map/reference/optional-features.md`).
   real access control; never imply it's secure.
 - Edit affordances (pencil button etc.) render only on `file://` / `localhost` — a public
   deploy must not advertise an edit surface.
+- **Live-site editing** (the deployed reference: recharge-3d on the kevin-water worker):
+  an `/admin` sign-in (worker-held token) reveals the pencil on the live domain;
+  **Publish** writes the story to KV (previous version kept for one-step revert) and
+  media uploads go to object storage — the deployed data file becomes the fallback,
+  KV wins. This is the pattern to follow when a story needs owner editing *after*
+  deploy without a local checkout.
 
 ## Draft → publish
 

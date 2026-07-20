@@ -188,6 +188,21 @@ verbatim, then:
 Skip this for a one-off story nobody will revisit. Include it when the user says they'll want
 to tweak wording after launch and doesn't want to come back to Claude (or touch JSX) to do it.
 
+## 3D / video flyover backdrop
+
+A story-map's backdrop doesn't have to be a still basemap: a **pre-rendered 3D (or
+drone-filmed) flyover video** is the same metaphor in motion, and suits story-map
+especially well because both are time-driven (the timeline clock maps 1:1 to
+`video.currentTime`). The proven scrub patterns — all-intra encode, HTTP Range
+serving, blob-preload, seek-guarded chase loop, `?v=` cache-buster — live in the
+story-scroll skill's "Backdrop modes" section (mode 2); they apply unchanged here,
+with the timeline clock in place of scroll progress. Live three.js backdrops (mode 3
+there) work the same way: feed the timeline clock into the camera-path sample instead
+of scroll progress. Verify 3D work with the `threejs-devtools` MCP plugin (scene tree,
+camera set, screenshots, perf). A story-map can also be a **branch target inside a
+multi-story scroll site** (see story-scroll's multi-story/branching section) — build
+it normally; the container handles entry/return.
+
 ## Data ingestion (.xlsx / .csv)
 
 If the user has a spreadsheet, don't ask them to retype numbers into chat — read it directly

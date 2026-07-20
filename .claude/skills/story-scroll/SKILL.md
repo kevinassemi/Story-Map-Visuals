@@ -36,9 +36,16 @@ story-scroll; "video-like / plays itself / narrated tour" → story-map.
 
 **Canonical working reference:** the engine vendored at `reference/engine/` in this
 skill — a complete, production-quality story site with dummy template content. **Copy it
-and adapt** rather than rebuilding from scratch. `index.html` is the engine (~1,300
+and adapt** rather than rebuilding from scratch. `index.html` is the engine (~1,200
 lines, zero deps, works from file://); `story-data.js` is all content (replace the dummy
 chapters); `media/` holds exhibits.
+
+**Schema versions:** the vendored engine is the v1 schema (`cam{x,y,s}` map camera,
+single `chart`). A **v2 lineage** exists in Kevin's deployed recharge-3d build
+(video-scrub backdrop; `vt` stop seconds, free card `pos{x,y}%` + `w`, `charts[]`
+array with `type: bar|line|donut|bignum`, per-chapter + gate `links[]`, `hud` corner
+title, media galleries cycled with ‹ › arrows, import/export). Prefer v2 field shapes
+for new fields; unifying v1/v2 is a step-2 platform task — don't invent a third shape.
 
 ## Architecture (from the reference implementation)
 
@@ -46,11 +53,11 @@ chapters); `media/` holds exhibits.
    `window.STORY_DATA = { gate, pins, lines, chapters }`. The engine (`index.html`)
    renders it. The visual editor rewrites only the data file. Never bake content
    into the engine.
-2. **Chapters array is the single source of truth.** Each chapter:
-   `{ key, short, kicker, when, tl, cam:{x,y,s}, align, title, lede, paras[], quote,
-   kpis[], events[], media[], chart, sources[], ctas[], pin }`. Scroll order = array
-   order; the top timeline strip positions dots by `tl` (date fraction) so visual
-   order and true chronology can differ honestly.
+2. **Chapters array is the single source of truth.** Each chapter (v1):
+   `{ key, short, kicker, when, tl, cam:{x,y,s}, align, accent, title, lede, paras[],
+   quote, kpis[], events[], media[], chart, sources[], ctas[], pin }`. Scroll order =
+   array order; the top timeline strip positions dots by `tl` (date fraction) so
+   visual order and true chronology can differ honestly.
 3. **Camera engine.** Each chapter has `cam {x,y,scale}` in backdrop coordinates.
    Scroll progress maps piecewise-linearly across per-section anchor points →
    continuous chapter index p → camera interpolation with parabolic zoom-out on long
@@ -87,7 +94,10 @@ file:// / localhost — auto-hidden on public deploys). Implement ALL of:
 
 - **Per-chapter side panel**: every field editable, HTML allowed in text (links =
   `<a href target=_blank>`), list editors (add/remove/reorder) for paras, KPIs,
-  events, media, chart bars, sources (URL → clickable chip), CTAs.
+  events, media, chart bars, sources (URL → clickable chip), CTAs. **Known v1 gap:**
+  the chart and CTA editors render only when the chapter already HAS a `chart`/`ctas`
+  field — the panel can't add one to a chapter born without it (edit the data file,
+  or seed new chapters with empty `chart`/`ctas`). Fix properly in step 2.
 - **Add / delete / reorder info boxes**: ✚ inserts after current; 🗑 deletes; ↑/↓ on
   each card swap order — **remap any global pin/line chapter indices on every
   insert/delete/swap** (this is the classic bug; see `shiftPinCh`/`edSwapPinCh`).
@@ -111,53 +121,143 @@ file:// / localhost — auto-hidden on public deploys). Implement ALL of:
   into `media/` via `showDirectoryPicker({mode:'readwrite'})` (one-time folder link),
   set `src` automatically. Fallback: fill the name and tell the owner to copy the file.
 
-## Optional 3D backdrop mode (merged from the 3d-web-experience skill)
+## Backdrop modes — 2D map · scrubbed video · live 3D · depth-scroll
 
-When the story calls for a 3D scene instead of (or over) the map — a building
-walkthrough, terrain flyover, product story, exploded machine:
+Four proven/agreed backdrop modes (per `docs/platform-requirements.md`). The vendored
+engine at `reference/engine/` implements mode 1; modes 2–3 have working reference
+implementations in Kevin's recharge-3d project (live:
+`https://kevin-water.kevin-d72.workers.dev/recharge-3d` — a v2 evolution of this same
+engine/editor lineage); mode 4 is the agreed extension of mode 3.
 
-**Stack selection**
-| Tool | Best for | Curve |
-|---|---|---|
-| Spline embed | quick decorative 3D element | Low |
-| React Three Fiber + drei | React app, complex scene | Medium |
-| Three.js vanilla | this engine's zero-dep single-file style | High |
-| Babylon.js | game-grade interaction | High |
+**1. 2D map camera** (default) — everything above.
 
-For this skill's single-file, no-build philosophy, default to **Three.js vanilla**
-(one `<script type="module">` import from a local vendored copy — keep the
-self-contained rule; no CDN at runtime on strict hosts).
+**2. Scrubbed flyover video** — scroll drives `video.currentTime` over a pre-rendered
+3D (or filmed) flyover; the flight **pauses at each stop** while that chapter's card
+shows. Chapters carry `vt` (stop time in seconds) instead of `cam`. Hard-won rules
+from the live build — violating any one silently breaks scrubbing:
+- **All-intra encode** (`ffmpeg … -c:v libx264 -crf 22 -g 1 -pix_fmt yuv420p
+  -movflags +faststart -an`) or seeks stutter.
+- **Serve with HTTP Range support** — without it Chrome reports readyState 4 but every
+  `currentTime` seek clamps to 0.
+- **Blob-preload the whole video** then play from memory (zero mid-flight network
+  ranges); fall back to streaming; warm the decoder inside the Begin click's gesture
+  (some mobile Safaris otherwise hold the poster forever).
+- **Chase loop with a seek guard**: rAF eases `chaseTime += (target-chase)*min(1,dt*7)`;
+  assign `currentTime` only when `!video.seeking` and the delta exceeds ~0.02s; on
+  `'seeked'`, immediately re-chase.
+- **Bump a `?v=` cache-buster** on the `<video>` src whenever the file is re-encoded,
+  or stale caches splice old/new bytes and stall.
+- Hosting: big video goes to object storage (e.g. R2) behind a Range-supporting proxy —
+  static-asset hosts cap file size (25 MB on CF Pages/Workers assets).
 
-**Scroll-driven 3D pattern** — reuse the SAME chapter-progress math: feed the
-continuous chapter index `p` into the 3D camera instead of (or alongside) the 2D
-transform:
+**3. Live three.js scene** — scroll dollies a real 3D camera. For this skill's
+single-file philosophy default to **Three.js vanilla** (module import from a local
+vendored copy; no CDN at runtime on strict hosts); R3F/drei (`ScrollControls`/
+`useScroll`) when the project is already React; Spline embeds only for decorative
+elements. The proven camera pattern (recharge-3d's procedural predecessor): **two
+CatmullRom curves — one for camera position, one for lookAt target — both sampled by
+eased scroll progress**:
 
 ```js
-// inside step(): p = chapterProgress(); cam = cameraAt(p)
-threeCamera.position.lerp(new THREE.Vector3(cam.x, cam.y, cam.z), smooth?0.09:1);
-threeCamera.lookAt(target);           // or rotate model: model.rotation.y = p * Math.PI/4
-renderer.render(scene, threeCamera);  // render inside the same rAF loop
+const posCurve = new THREE.CatmullRomCurve3([...stations]);   // where the camera rides
+const tgtCurve = new THREE.CatmullRomCurve3([...aimPoints]);  // what it looks at
+// inside step(): p = chapterProgress() / (chapters.length - 1)  (0..1, eased per leg)
+camera.position.copy(posCurve.getPointAt(smoothP));
+camera.lookAt(tgtCurve.getPointAt(smoothP));
+renderer.render(scene, camera);        // same rAF loop, same smoothed p as the cards
 ```
 
-Chapter `cam` gains a `z` (and optional `lookAt`) when in 3D mode; the editor's
-"where the map flies" section becomes "where the camera flies" with the same live
-preview. (R3F equivalent: `ScrollControls`/`useScroll` from drei; GSAP ScrollTrigger
-`scrub:true` onto `camera.position` also works if the project already uses GSAP.)
+Chapter `cam` gains `z` (and optional `lookAt`); the editor's "where the map flies"
+becomes "where the camera flies" with the same live preview.
+
+**4. Depth-scroll 3D timeline** (the z-dimension mode) — a story that travels
+**through depth** rather than across a surface: chapters are **stations laid out along
+the z axis** (a literal 3D timeline), and scrolling dollies the camera along the
+station path. Design rules:
+- Build it as mode 3 with the position curve running station-to-station in depth;
+  chapter `tl` doubles as position along the path, so the top timeline strip stays
+  honest (progress = path progress).
+- Depth cues carry the effect: fog (`scene.fog`) or DoF so upcoming stations resolve
+  as you approach; passed stations dim behind. Scale/parallax > lateral slides
+  ("travel through depth, not across layers" — see the scroll-feel section).
+- Cards either stay screen-space at stops (default, most legible) or anchor to their
+  station in 3D (project the station to screen each frame and position the card there;
+  clamp to viewport, fade by distance).
+- Reduced-motion: snap between stations (no dolly), full-opacity cards.
+
+## 3D interactions — scroll-spin objects & image portals
+
+**Scroll-spin**: selected objects rotate as the reader scrolls — on the story clock,
+never wall-clock, so scrubbing back unwinds the spin. Give chapters an optional
+`spin: [{ object, axis:'y', turns:1, from:<p>, to:<p> }]` list; each frame:
+`obj.rotation[axis] = turns*2*Math.PI * ease(clamp((p-from)/(to-from),0,1))`. A full
+360 inspection of a product/exhibit = `turns:1` across its chapter's span. Under
+`prefers-reduced-motion`, set the final rotation and skip the tween.
+
+**Image portals**: a selectable object or framed image that the reader clicks (or
+scrolls through) to **zoom into a new scene** — map → interior, video act → live 3D,
+scene → sub-story. Zero-dep recipe that holds up on mobile:
+1. Raycast clicks (`THREE.Raycaster` on pointerup; enlarge the hit target for touch);
+   hovered/portal objects get an affordance (rim glow, cursor, label).
+2. On trigger, **dolly the camera to fill the frame with the portal surface** (ease
+   ~0.8s), then **crossfade** (opacity on a full-viewport quad or canvas) into the new
+   scene/backdrop and swap the active chapter set. A render-target portal (the new
+   scene visible *inside* the frame pre-click) is the deluxe version — only where perf
+   budget allows; the dolly+crossfade reads nearly as well at a fraction of the cost.
+3. **Always reversible**: a fixed "← back" affordance (and scroll-up past the portal
+   chapter) reverses the transition; browser Back should work too (pushState per scene).
+4. Schema: `portal: { object, trigger:'click'|'scroll', target:'<storyKey>' }` on the
+   chapter; stories as named members of one collection (below) — fold into the
+   step-2 story-as-data schema.
+5. Scroll-through portals (no click) must announce themselves ("keep scrolling to
+   enter…") — an unannounced scene swap mid-scroll reads as a glitch.
+
+**Multi-story sites & branching timelines.** One site can hold **several stories** —
+scroll stories and/or story-map flyovers — with one designated main timeline:
+
+- Schema shape: `window.STORY_DATA = { start:'main', stories: { main:{…}, <key>:{…} } }`
+  where each story keeps its own `chapters` (and its own backdrop mode — a branch
+  target can be a story-map flyover inside a scroll site). v1 single-story files are
+  the degenerate case; the engine should accept both.
+- **Branches are marked detours off the main timeline**: a main chapter carries
+  `branches: [{ target:'<storyKey>', label, marker:{ kind:'person'|'event'|'place',
+  name, img? } }]`. In the scene, the marker is a demarked person/event/object (same
+  affordance language as portals: rim glow, label chip); on the timeline strip it
+  renders as a **fork node** hanging off the main rail at that chapter's `tl`, with a
+  visited state once taken.
+- **Detour semantics — the contract**: entering a branch SAVES the reader's exact
+  main-timeline position; finishing the branch (or hitting the always-visible
+  "← back to the main story" affordance) restores it exactly — the reader resumes
+  where they left off, never at the top. Ending a branch story auto-returns (with a
+  brief "returning to the main timeline…" beat, reversing the portal transition).
+- **Orientation is mandatory**: a breadcrumb/level chip ("Main story → The 1994
+  detour") whenever the reader is off the main line; `pushState` per story so browser
+  Back exits the branch before it exits the site.
+- Editor: adding a branch = pick target story (or create new), set marker kind/name,
+  done — the fork node and scene marker render from data. Deleting a story that other
+  branches target must warn, not orphan.
+
+**Verifying 3D work**: the Claude three.js devtools plugin (`threejs-devtools` MCP)
+bridges into the live page — `scene_tree`/`find_objects` to assert the scene graph,
+`set_camera` + `take_screenshot`/`annotated_screenshot` to check framing,
+`perf_monitor`/`memory_stats` for budget, `gltf_to_r3f` for model conversion. In
+embedded panes where rAF is frozen, drive the engine's step function directly and use
+the canvas-shot pattern (seek/step → draw to canvas → POST to the dev server → read
+the image).
 
 **Model pipeline**: author → decimate (<100K polys) → bake textures → export GLB →
 `gltf-transform optimize in.glb out.glb --compress draco --texture-compress webp`
-→ target <5MB. Load with a progress indicator (three.js `LoadingManager`;
-R3F `useProgress` + `<Html center>`), behind the start gate so the "Begin" click
-covers the load.
+→ target <5MB. Load with a progress indicator, behind the start gate so the "Begin"
+click covers the load.
 
 **3D anti-patterns (enforce):**
 - ❌ 3D for 3D's sake — if a photo tells it better, use the photo. The map mode IS
   the default; 3D must earn its place.
 - ❌ Desktop-only 3D — test mobile; reduce pixel ratio (`renderer.setPixelRatio(
   Math.min(devicePixelRatio, 2))`), lower quality tiers, and provide a static-image
-  fallback (render one frame server-side/offline) for low-end devices and
-  `prefers-reduced-motion`.
+  fallback (render one frame offline) for low-end devices and `prefers-reduced-motion`.
 - ❌ No loading state — a black canvas reads as broken; always progress + skeleton.
+- ❌ Portals without a way back, or scroll-triggered swaps with no warning.
 
 ## Award-tier scroll feel (studied from Lusion's Oryzo AI, July 2026)
 
@@ -170,10 +270,14 @@ inside this skill's zero-dep, single-file philosophy:
 off the rAF thread; a `position:fixed` canvas that reads `window.scrollY` each frame
 drifts behind the DOM during fast scrolls (worst on mobile). Three fixes, in order of
 preference for this engine:
-- **(a) Virtual scroll — what this engine already does.** A spacer div sets page
-  height; one smoothed scroll value drives EVERYTHING (backdrop camera AND card
-  positions). The iron rule: never mix native `scrollY` reads into a smoothed
-  pipeline — one element on raw scroll + one on smoothed scroll = visible seam.
+- **(a) Virtual scroll.** A spacer div sets page height; one smoothed scroll value
+  drives EVERYTHING (backdrop camera AND card positions). The iron rule: never mix
+  native `scrollY` reads into a smoothed pipeline — one element on raw scroll + one
+  on smoothed scroll = visible seam. **Note: the vendored engine does NOT do this** —
+  it uses (c)+smoothing: cards ride native scroll, only the backdrop camera is
+  smoothed. That's a legitimate combination *because the backdrop is a lagging
+  camera, not position-locked content*; if you ever smooth card positions too, go
+  full (a) — half-smoothed cards are the seam the iron rule forbids.
 - **(b) Lusion's no-scroll-jack alternative** (use when cards must stay native-scroll
   for accessibility): make the canvas `position:absolute`, offset it to `scrollY`
   every rAF so between-frame scrolls carry the canvas *with* the page — drift becomes

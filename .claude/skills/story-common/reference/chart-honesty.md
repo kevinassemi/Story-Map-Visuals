@@ -28,3 +28,7 @@ the `chart` block in its data schema) — these rules apply to all of them.
    charts) must be driven by the story's own clock — timeline time in story-map, scroll
    progress in story-scroll — so scrubbing, seeking, and replays stay correct. A chart
    that animates itself on `Date.now()`/`setInterval` drifts out of sync with the story.
+   One sanctioned exception: a **one-shot entrance tween** (e.g. a KPI count-up fired
+   the first time a card enters view) may run on real time and then **latch** — the
+   *data state* it lands on must still be the story-clock-correct value, and it must
+   not replay on scrub-back.

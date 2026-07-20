@@ -14,6 +14,12 @@ Media block types, file handling, and publication cautions shared by both modes.
 - **`chat`** — typed message bubbles (screenshot-style conversations as structured data,
   not images, so they stay editable and accessible).
 
+**Implementation status (2026-07-20):** the vendored story-scroll engine (v1) ships
+`image`/`video`/`audio`/`ba`/`chat`; the recharge-3d v2 engine adds **galleries**
+(media arrays cycled with ‹ › arrows). **YouTube click-to-load exists in neither yet**
+— it's contract, pending the step-2 build. Don't imply a template already does a kind
+it doesn't; the placeholder pattern covers the gap honestly.
+
 ## Graceful fallback — the site never looks broken
 
 A missing media file renders a **labeled placeholder naming the expected path** (e.g. a

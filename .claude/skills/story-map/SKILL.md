@@ -1,10 +1,10 @@
 ---
 name: story-map
 description: >-
-  Build a cinematic, narrated STORY MAP with data visualizations — a scrollytelling /
-  flyover experience over a map, revealing chapter-by-chapter dashboards, charts,
-  infographics, and optional voiceover, compiled to self-contained HTML you can host
-  anywhere. Use this when someone wants to turn a report, white paper, dataset, campaign,
+  Build a cinematic, narrated STORY MAP with data visualizations — an AUTOPLAY flyover
+  experience over a map (a timeline player, not scroll-paced), revealing
+  chapter-by-chapter dashboards, charts, infographics, and optional voiceover, compiled
+  to self-contained HTML you can host anywhere. Use this when someone wants to turn a report, white paper, dataset, campaign,
   itinerary, or narrative into an animated map-based story with metrics — e.g. "make a
   story map about X with these numbers over this map", "turn this document into an
   interactive map story", "a flyover with charts at each stop". Produces one .html file
