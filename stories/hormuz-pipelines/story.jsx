@@ -1,6 +1,12 @@
 // Pipelines, Not Chokepoints — Bypassing the Strait of Hormuz.
-// Cinematic story map. Reads the timeline engine (Stage, Sprite, Easing, …) from window.
-const { Stage, Sprite, useSprite, useTime, useTimeline, Easing, interpolate, clamp } = window;
+// Cinematic story map. Reads the timeline engine (Stage, Sprite, Easing, …) from
+// window and the shared chrome + Director machinery from window.StoryKit
+// (engine/story-kit.jsx — migration recipe: docs/story-kit-adoption.md).
+const { Stage, Sprite, useSprite, useTime, Easing, clamp } = window;
+const {
+  StoryTheme, boolProp, DirectorProvider, useDirector, DirectorPanel, ChapterRail,
+  StartControl, ScreenLabel, CameraRig, Bar, ChartLabel, chartProgress, Dash,
+} = window.StoryKit;
 
 
 const LAND = [
@@ -155,58 +161,23 @@ const BASECH = [
   { key:'price',    n:'08', short:'Price Shock', camera:cam(1840,880,1.85) },
   { key:'thesis',   n:'09', short:'The Thesis',  camera:cam(1150,880,0.52) },
 ];
-const INTRO = cam(1150, 900, 0.46);
-const FIRST_ARRIVE = 13.5;   // first chapter lands after the intro title
-
-// Director settings — live camera tuning, persisted per-browser.
-const DEFAULTS = { dwell: 13, travel: 4.2, pullback: 0.94 };
-const SET_KEY = 'hormuzstory:director';
-const loadSettings = () => { try { return clampSettings({ ...DEFAULTS, ...(JSON.parse(localStorage.getItem(SET_KEY) || '{}')) }); } catch (e) { return { ...DEFAULTS }; } };
-const num = (v, d) => (Number.isFinite(+v) ? +v : d);   // corrupt/NaN → default, never a string
-const clampSettings = (s) => ({
-  dwell: clamp(num(s.dwell, DEFAULTS.dwell), 5, 26),
-  travel: clamp(num(s.travel, DEFAULTS.travel), 1, 9),
-  pullback: clamp(num(s.pullback, DEFAULTS.pullback), 0.6, 1),
-});
-
-function buildTimeline(s) {
-  const CHT = []; let t = FIRST_ARRIVE;
-  for (let i = 0; i < BASECH.length; i++) { const arrive = t, leave = t + s.dwell; CHT.push({ ...BASECH[i], arrive, leave }); t = leave + s.travel; }
-  return { CHT, DUR: CHT[CHT.length-1].leave + 3.2 };
-}
-const chapterAtIn = (CHT, t, travel = DEFAULTS.travel) => {
-  const look = Math.min(2, travel / 2);   // never look further ahead than half the transition
-  for (let i = CHT.length-1; i >= 0; i--) if (t >= CHT[i].arrive - look) return CHT[i];
-  return null;
+// Director machinery (settings persistence, clamping, timeline, camera, panel)
+// all comes from the kit's DirectorProvider now — see docs/story-kit-adoption.md.
+// Persistence key is unchanged, so viewers' saved Director settings survive and
+// get clamped/sanitized on first load (HANDOFF finding 1, kit-side).
+const HORMUZ_CONFIG = {
+  key: 'hormuzstory:director',
+  chapters: BASECH,
+  defaults: { dwell: 13, travel: 4.2, pullback: 0.94 },
+  limits: { dwell: [5, 26], travel: [1, 9], pullback: [0.6, 1] },
+  firstArrive: 13.5,                          // first chapter lands after the intro title
+  outro: 3.2,
+  intro: { x: 1150, y: 900, scale: 0.46 },
+  minDip: 0.46,
 };
 const _find = (CHT, key) => CHT.find((c) => c.key === key) || CHT[0];
 const arriveOf = (CHT, key) => _find(CHT, key).arrive;
 const leaveOf  = (CHT, key) => _find(CHT, key).leave;
-
-const eo = Easing.easeOutCubic, ei = Easing.easeInCubic, eio = Easing.easeInOutCubic, lin = Easing.linear;
-function buildCam(CHT, s) {
-  const T = [], X = [], Y = [], S = [], E = [];
-  const push = (t, c, e) => { T.push(t); X.push(c.x); Y.push(c.y); S.push(c.scale); E.push(e); };
-  push(0, INTRO, eio);
-  for (let i = 0; i < CHT.length; i++) {
-    const c = CHT[i];
-    push(c.arrive, c.camera, lin);           // hold arrive→leave
-    push(c.leave, c.camera, ei);             // ease out toward the transition
-    if (i < CHT.length - 1) {
-      const nx = CHT[i+1], mt = (c.leave + nx.arrive) / 2;
-      // Gentle pull-back: never wider than the wider endpoint × pullback, and floored so
-      // the map never shrinks past the viewport (that floor kills the "bounce at the edge").
-      const base = Math.min(c.camera.scale, nx.camera.scale);
-      const dip = Math.max(0.46, base * s.pullback);
-      push(mt, cam((c.camera.x + nx.camera.x)/2, (c.camera.y + nx.camera.y)/2, dip), eo);
-    }
-  }
-  return { x: interpolate(T, X, E), y: interpolate(T, Y, E), s: interpolate(T, S, E) };
-}
-
-// Director context — the live timeline, camera and settings for everyone below.
-const DirCtx = React.createContext(null);
-const useDir = () => React.useContext(DirCtx);
 
 // ── Static basemap (vector, memoized) ────────────────────────────────────────
 const MapBase = React.memo(function MapBase() {
@@ -353,7 +324,9 @@ function ShippingLayer({ t, CHT }) {
   );
 }
 
-function Features({ t, CHT }) {
+function Features() {
+  const t = useTime();
+  const { CHT } = useDirector();
   const aof = (k) => arriveOf(CHT, k);
   const A = {
     petroline: aof('petro') - 1, adcop: aof('fujairah') - 1, ceyhan: aof('dormant') - 1,
@@ -428,58 +401,13 @@ function Features({ t, CHT }) {
   );
 }
 
-function WorldLayer() {
-  const t = useTime();
-  const { cam: C, CHT } = useDir();
-  const x = C.x(t), y = C.y(t), s = C.s(t);
-  return (
-    <div style={{ position:'absolute', inset:0, overflow:'hidden', background:'#060b14' }}>
-      <div style={{ position:'absolute', left:0, top:0, width:W, height:H, transformOrigin:'0 0',
-        transform:`translate(${960 - x*s}px, ${540 - y*s}px) scale(${s})` }}>
-        <MapBase/>
-        <Features t={t} CHT={CHT}/>
-      </div>
-    </div>
-  );
-}
-
-// ── Dashboard building blocks ────────────────────────────────────────────────
-function Count({ to, delay=0.5, dur=1.1, fmt }) {
-  const { localTime } = useSprite();
-  const p = Easing.easeOutExpo ? Easing.easeOutExpo(clamp((localTime - delay)/dur, 0, 1)) : clamp((localTime - delay)/dur,0,1);
-  const v = to * p;
-  return <span>{fmt ? fmt(v) : Math.round(v).toLocaleString()}</span>;
-}
-function Stat({ v, u, l, i=0, color=INK, count }) {
-  const { localTime } = useSprite();
-  const p = Easing.easeOutCubic(clamp((localTime - 0.5 - i*0.16)/0.6, 0, 1));
-  const len = String(v).length + (u ? u.length*0.6 : 0);
-  const fs = len >= 10 ? 27 : len >= 8 ? 32 : 40;
-  return (
-    <div style={{ opacity:p, transform:`translateY(${(1-p)*12}px)`, minWidth:0 }}>
-      <div style={{ fontFamily:MO, fontWeight:700, fontSize:fs, lineHeight:1, color, letterSpacing:'-0.01em', whiteSpace:'nowrap', fontVariantNumeric:'tabular-nums' }}>
-        {count ? <Count to={count.to} fmt={count.fmt} delay={0.55 + i*0.16}/> : v}
-        {u && <span style={{ fontSize:16, fontWeight:600, color:DIM, marginLeft:4 }}>{u}</span>}
-      </div>
-      <div style={{ fontFamily:F, fontSize:14.5, color:SUB, marginTop:6, lineHeight:1.25 }}>{l}</div>
-    </div>
-  );
-}
-const chartP = (localTime, delay=0.85) => Easing.easeInOutCubic(clamp((localTime - delay)/1.25, 0, 1));
-const label = (txt) => <div style={{ fontFamily:MO, fontSize:12.5, color:DIM, letterSpacing:'0.09em', marginBottom:10 }}>{txt}</div>;
-const RAMP = ['#9fe7cf','#63d6b2','#f4c752','#ef8a4a','#f0603f']; // ordinal light→hot
-
-function Bar({ l, val, max, unit, color, p, sub }) {
-  return (
-    <div style={{ display:'grid', gridTemplateColumns:'176px 1fr 92px', gap:12, alignItems:'center' }}>
-      <div style={{ fontFamily:F, fontSize:14.5, color:INK, textAlign:'right', lineHeight:1.15 }}>{l}{sub && <div style={{ fontFamily:MO, fontSize:11, color:DIM }}>{sub}</div>}</div>
-      <div style={{ height:17, background:'rgba(255,255,255,0.07)', borderRadius:8, overflow:'hidden' }}>
-        <div style={{ height:'100%', width:`${Math.max(2,(val/max)*100*p)}%`, background:color, borderRadius:8 }}/>
-      </div>
-      <div style={{ fontFamily:MO, fontSize:14, color, textAlign:'right' }}>{typeof val==='number'?(val).toFixed(val<10?1:0):val}{unit&&<span style={{color:DIM,fontSize:11.5}}> {unit}</span>}</div>
-    </div>
-  );
-}
+// ── Dashboard building blocks — kit primitives under the story's old names ──
+// Count/Stat/Bar/Dash render from the kit (identical styling — the kit was
+// lifted from this story; numerals gain tabular-nums + reduced-motion count-ups
+// per chart-honesty rules 4/5).
+const chartP = chartProgress;                          // shared reveal curve
+const label = (txt) => <ChartLabel>{txt}</ChartLabel>; // mono kicker above charts
+const RAMP = StoryTheme.RAMP;                          // ordinal light→hot
 
 // ── Charts ───────────────────────────────────────────────────────────────────
 function HormuzShare() {
@@ -719,31 +647,7 @@ function ThesisBody() {
   );
 }
 
-// ── Dashboard card ───────────────────────────────────────────────────────────
-function Dash({ side='right', n, kicker, title, desc, stats, chart, sources, accent=CY, width=690 }) {
-  const { localTime, duration } = useSprite();
-  const enter = Easing.easeOutCubic(clamp((localTime - 0.1)/0.7, 0, 1));
-  const exit = Easing.easeInCubic(clamp((localTime - (duration - 0.6))/0.6, 0, 1));
-  const op = enter * (1 - exit);
-  const tx = (1 - enter) * (side==='right'?46:-46) + exit * (side==='right'?30:-30);
-  return (
-    <div style={{ position:'absolute', top:78, [side]:52, width, opacity:op, transform:`translateX(${tx}px)`,
-      background:CARD, border:`1.5px solid ${BRD}`, borderRadius:16, padding:'24px 30px 20px',
-      boxShadow:'0 24px 70px rgba(0,0,0,0.6)', pointerEvents:'auto' }}>
-      <div style={{ display:'flex', alignItems:'baseline', gap:12 }}>
-        <span style={{ fontFamily:MO, fontWeight:700, fontSize:14, color:'#05131f', background:accent, borderRadius:6, padding:'3px 9px' }}>CH {n}</span>
-        <span style={{ fontFamily:MO, fontSize:13.5, color:accent, letterSpacing:'0.05em' }}>{kicker}</span>
-      </div>
-      <div style={{ fontFamily:F, fontWeight:800, fontSize:31, lineHeight:1.08, color:INK, letterSpacing:'-0.02em', margin:'11px 0 8px' }}>{title}</div>
-      {desc && <div style={{ fontFamily:F, fontSize:16, lineHeight:1.42, color:SUB, marginBottom:16 }}>{desc}</div>}
-      {stats && <div style={{ display:'grid', gridTemplateColumns:`repeat(${stats.length},1fr)`, gap:18, marginBottom:18 }}>{stats.map((s,i)=><Stat key={i} i={i} {...s}/>)}</div>}
-      {chart && <div style={{ borderTop:'1px solid rgba(255,255,255,0.1)', paddingTop:16 }}>{chart}</div>}
-      {sources && <div style={{ display:'flex', gap:7, marginTop:14, flexWrap:'wrap' }}>{sources.map((s)=>(
-        <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" style={{ fontFamily:MO, fontSize:11, padding:'4px 9px', borderRadius:6, border:'1px solid rgba(255,255,255,0.18)', color:SUB, textDecoration:'none' }}>{s.label} →</a>
-      ))}</div>}
-    </div>
-  );
-}
+// Dashboard card = kit Dash (same props + styling; gains footer/top slots).
 
 function TitleBlock() {
   const { localTime, duration } = useSprite();
@@ -776,7 +680,7 @@ const SRC = {
   x: { label:'@DrJStrategy', url:'https://x.com/DrJStrategy' },
 };
 function OverlayLayer() {
-  const { CHT, DUR } = useDir();
+  const { CHT, DUR } = useDirector();
   const A = (k) => arriveOf(CHT, k), L = (k) => leaveOf(CHT, k);
   return (
     <div style={{ position:'absolute', inset:0, pointerEvents:'none' }}>
@@ -875,128 +779,34 @@ function OverlayLayer() {
   );
 }
 
-// ── Chapter rail ─────────────────────────────────────────────────────────────
-function ChapterRail() {
-  const { time, setTime, setPlaying } = useTimeline();
-  const { CHT, settings } = useDir();
-  const cur = chapterAtIn(CHT, time, settings.travel);
-  return (
-    <div style={{ position:'absolute', bottom:18, left:'50%', transform:'translateX(-50%)', display:'flex', gap:6,
-      padding:'8px 11px', background:'rgba(6,12,22,0.86)', border:'1px solid rgba(120,190,255,0.2)', borderRadius:14, zIndex:30, maxWidth:1800, flexWrap:'wrap', justifyContent:'center' }}>
-      {CHT.map((c) => { const active = cur && cur.key === c.key;
-        return (
-          <button key={c.key} onClick={() => { setTime(c.arrive + 0.15); setPlaying(true); }}
-            style={{ display:'flex', gap:7, alignItems:'center', padding:'7px 12px', borderRadius:9, cursor:'pointer',
-              border:`1.5px solid ${active ? CY : 'rgba(255,255,255,0.12)'}`, background: active ? 'rgba(70,200,255,0.16)' : 'rgba(255,255,255,0.03)' }}>
-            <span style={{ fontFamily:MO, fontSize:12.5, fontWeight:700, color: active ? CY : DIM }}>{c.n}</span>
-            <span style={{ fontFamily:F, fontSize:14.5, fontWeight:600, color: active ? INK : SUB, whiteSpace:'nowrap' }}>{c.short}</span>
-          </button>);
-      })}
-    </div>
-  );
-}
-
-// ── Director panel — live camera controls (the "EDIT" feature) ───────────────
-function DirectorPanel() {
-  const { settings, setSettings, DUR } = useDir();
-  const { time, setTime, setPlaying } = useTimeline();
-  const [open, setOpen] = React.useState(false);
-  const upd = (patch) => {
-    const next = clampSettings({ ...settings, ...patch });
-    setSettings(next);
-    const newDUR = buildTimeline(next).DUR;   // shrinking the run must never strand the playhead past the end
-    if (time > newDUR) setTime(clamp(time, 0, newDUR));
-  };
-  const total = Math.round(DUR), mins = Math.floor(total / 60), secs = total % 60;
-  const zoomOut = Math.round((1 - settings.pullback) * 100);
-  const tune = (sz) => (
-    <svg width={sz} height={sz} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/>
-      <circle cx="9" cy="8" r="2.6" fill="currentColor"/><circle cx="15" cy="16" r="2.6" fill="currentColor"/>
-    </svg>
-  );
-  const slider = (kb, labelTxt, min, max, step, val, disp, onCh, hint) => (
-    <div style={{ marginBottom:13 }} key={kb}>
-      <div style={{ display:'flex', justifyContent:'space-between', fontFamily:F, fontSize:13, color:INK, marginBottom:5 }}>
-        <span>{labelTxt}</span><span style={{ fontFamily:MO, color:CY }}>{disp}</span>
-      </div>
-      <input type="range" min={min} max={max} step={step} value={val}
-        onChange={(e) => onCh(parseFloat(e.target.value))}
-        style={{ width:'100%', accentColor:CY, cursor:'pointer' }}/>
-      {hint && <div style={{ fontFamily:MO, fontSize:10, color:DIM, marginTop:2 }}>{hint}</div>}
-    </div>
-  );
-  const btn = (primary) => ({ flex:1, fontFamily:F, fontWeight:700, fontSize:13, color: primary ? '#05131f' : INK,
-    background: primary ? CY : 'rgba(255,255,255,0.06)', border: primary ? 'none' : `1px solid ${BRD}`, borderRadius:8, padding:'9px 10px', cursor:'pointer' });
-  return (
-    <div style={{ position:'absolute', left:22, bottom:74, zIndex:40, pointerEvents:'auto' }}>
-      {open && (
-        <div style={{ position:'absolute', left:0, bottom:52, width:294, background:CARD, border:`1.5px solid ${BRD}`,
-          borderRadius:14, padding:'16px 18px', boxShadow:'0 20px 60px rgba(0,0,0,0.6)' }}>
-          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
-            <span style={{ fontFamily:MO, fontSize:12.5, letterSpacing:'0.08em', color:CY }}>DIRECTOR · CAMERA</span>
-            <span style={{ fontFamily:MO, fontSize:11.5, color:DIM }}>run ~{mins}:{String(secs).padStart(2,'0')}</span>
-          </div>
-          {slider('dwell', 'Time on each chapter', 5, 26, 0.5, settings.dwell, settings.dwell.toFixed(1)+'s',
-            (v) => upd({ dwell: v }), 'how long the camera holds on each box')}
-          {slider('travel', 'Transition time', 1, 9, 0.1, settings.travel, settings.travel.toFixed(1)+'s',
-            (v) => upd({ travel: v }), 'shorter = faster zoom between chapters')}
-          {slider('pullback', 'Zoom-out between chapters', 0, 40, 2, zoomOut, zoomOut+'%',
-            (v) => upd({ pullback: 1 - v/100 }), 'how far it pulls back · 0% = pure glide, no bounce')}
-          <div style={{ display:'flex', gap:8, marginTop:4 }}>
-            <button onClick={() => { setTime(0); setPlaying(true); }} style={btn(true)}>▶ From start</button>
-            <button onClick={() => upd({ ...DEFAULTS })} style={btn(false)}>Reset</button>
-          </div>
-          <div style={{ fontFamily:MO, fontSize:10, color:DIM, marginTop:10 }}>Saved to this browser.</div>
-        </div>
-      )}
-      <button onClick={() => setOpen((o) => !o)} title="Edit — camera controls"
-        style={{ display:'flex', gap:8, alignItems:'center', fontFamily:MO, fontWeight:700, fontSize:12.5, letterSpacing:'0.06em',
-          color: open ? '#05131f' : SUB, background: open ? CY : 'rgba(6,12,22,0.85)', border: open ? 'none' : `1px solid ${BRD}`,
-          borderRadius:10, padding:'10px 14px', cursor:'pointer' }}>
-        {tune(15)} EDIT
-      </button>
-    </div>
-  );
-}
-
-function ScreenLabel({ children }) {
-  const t = useTime(); const { CHT, settings } = useDir(); const ch = chapterAtIn(CHT, t, settings.travel);
-  const l = `t=${Math.floor(t)}s${ch ? ' · CH '+ch.n+' '+ch.short : ' · intro'}`;
-  return <div data-screen-label={l} style={{ position:'absolute', inset:0 }}>{children}</div>;
-}
-function StartControl() {
-  const { setTime, setPlaying } = useTimeline();
-  React.useEffect(() => {
-    window.__wsRestart = () => { try { setTime(0); } catch (e) {} try { setPlaying(true); } catch (e) {} };
-    if (!window.__wsUnlock) window.__wsUnlock = () => {};
-    return () => { try { delete window.__wsRestart; } catch (e) { window.__wsRestart = undefined; } };
-  }, [setTime, setPlaying]);
-  return null;
-}
+// Chapter rail, Director EDIT panel, screen label and start control all render
+// from the kit. DirectorPanel show={false} (exports/embeds — finding 5) keeps
+// the kit's PlayheadClamp mounted so persisted settings can never strand the
+// playhead (finding 2); the rail caps width in stage units (finding 4) and the
+// rail highlight uses the provider's travel-aware lookahead (finding 7).
 
 // ── App ──────────────────────────────────────────────────────────────────────
 function HormuzStoryApp(props) {
-  const autoplay = !(props.autoplay === false || props.autoplay === 'false');
-  const showRail = !(props.showRail === false || props.showRail === 'false');
-  const showDirector = !(props.showDirector === false || props.showDirector === 'false');   // pass false for exports/embeds
-  const [settings, setSettings] = React.useState(loadSettings);
-  React.useEffect(() => { try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {} }, [settings]);
-  const { CHT, DUR } = React.useMemo(() => buildTimeline(settings), [settings]);
-  const camI = React.useMemo(() => buildCam(CHT, settings), [CHT, settings]);
-  const dir = React.useMemo(() => ({ CHT, DUR, cam: camI, settings, setSettings }), [CHT, DUR, camI, settings]);
+  const autoplay = boolProp(props.autoplay);
+  const showRail = boolProp(props.showRail);
+  const showDirector = boolProp(props.showDirector);   // pass false for exports/embeds
   return (
-    <DirCtx.Provider value={dir}>
-      <Stage width={1920} height={1080} duration={DUR} background="#060b14" persistKey="hormuzstory" autoplay={autoplay} loop>
-        <ScreenLabel>
-          <WorldLayer/>
-          <OverlayLayer/>
-          {showRail && <ChapterRail/>}
-          {showDirector && <DirectorPanel/>}
-          <StartControl/>
-        </ScreenLabel>
-      </Stage>
-    </DirCtx.Provider>
+    <DirectorProvider config={HORMUZ_CONFIG}>
+      {({ DUR }) => (
+        <Stage width={1920} height={1080} duration={DUR} background="#060b14" persistKey="hormuzstory" autoplay={autoplay} loop>
+          <ScreenLabel>
+            <CameraRig worldWidth={W} worldHeight={H} background="#060b14">
+              <MapBase/>
+              <Features/>
+            </CameraRig>
+            <OverlayLayer/>
+            {showRail && <ChapterRail/>}
+            <DirectorPanel show={showDirector}/>
+            <StartControl/>
+          </ScreenLabel>
+        </Stage>
+      )}
+    </DirectorProvider>
   );
 }
 window.HormuzStoryApp = HormuzStoryApp;

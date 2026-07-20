@@ -22,6 +22,14 @@
   read exactly ONCE per rAF tick inside step(); one smoothed progress value drives
   the camera, card fades, timeline strip, spins and station glow. A scroll-event
   fallback guarded by rafAlive covers environments with a frozen rAF.
+
+  Editing: open index.html#edit for the "where the camera flies" editor — per
+  chapter, station x/y/z, camera offset dx/dy/dz (dz doubles as a zoom slider) and
+  an optional aim override; the camera previews every change live. Save writes
+  story-data.js (File System Access, download fallback) behind the SAME
+  empty-payload guard as the 2D engine; drafts live in namespaced localStorage.
+  Text/content editing is deliberately NOT here — that is the 2D engine's panel
+  (see README.md).
 -->
 <style>
   :root{
@@ -144,6 +152,56 @@
     .card{padding:24px 20px 22px}
     #crumb{max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   }
+
+  /* ---------- EDIT MODE — “where the camera flies” (#edit; 2D engine's visual language) ---------- */
+  #ed-bar{position:fixed;top:0;left:0;right:0;z-index:70;display:none;align-items:center;gap:10px;flex-wrap:wrap;
+    background:#151a22;border-bottom:2px solid var(--gold);padding:8px 14px;font-family:var(--mono);font-size:12px}
+  body.editing #ed-bar{display:flex}
+  body.editing #tstrip{top:42px}
+  body.editing #crumb,body.editing #backchip{top:76px}
+  body.editing #gate{display:none}
+  #ed-bar .ed-t{color:var(--gold);letter-spacing:.18em;font-weight:700}
+  #ed-bar button{background:transparent;border:1px solid var(--gold);color:var(--ink);font-family:var(--mono);
+    font-size:11px;padding:6px 12px;cursor:pointer;border-radius:4px}
+  #ed-bar button:hover{background:rgba(232,182,76,.15)}
+  #ed-bar select{background:#0a0d12;border:1px solid var(--panel-border);color:var(--ink);font-family:var(--mono);
+    font-size:11px;padding:5px 8px;border-radius:4px}
+  #ed-bar .ed-hint{color:var(--ink-faint);font-size:10.5px;margin-left:auto}
+  .ed-open{display:none;margin-bottom:14px;background:rgba(232,182,76,.12);border:1px dashed var(--gold);color:var(--gold);
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;padding:7px 14px;cursor:pointer;border-radius:4px}
+  body.editing .ed-open{display:inline-block}
+  #ed-panel{position:fixed;left:0;top:42px;bottom:0;width:min(420px,94vw);z-index:65;overflow-y:auto;
+    background:#10141b;border-right:1px solid var(--gold);padding:16px 16px 60px;font-family:var(--sans)}
+  #ed-panel.dock-right{left:auto;right:0;border-right:none;border-left:1px solid var(--gold)}
+  #ed-panel.free{left:var(--edx,60px);top:var(--edy,60px);right:auto;bottom:auto;
+    height:min(80vh,700px);width:390px;border:1px solid var(--gold);border-radius:8px;box-shadow:0 24px 70px rgba(0,0,0,.65)}
+  #ed-panel .ed-ph{display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);
+    font-size:13px;color:var(--gold);letter-spacing:.08em;margin-bottom:14px;position:sticky;top:-16px;background:#10141b;
+    padding:10px 0;z-index:2;cursor:move;user-select:none}
+  #ed-panel .ed-ph .ed-tools{display:flex;gap:4px;align-items:center}
+  #ed-panel .ed-ph button{background:none;border:1px solid var(--panel-border);color:var(--ink-dim);cursor:pointer;
+    padding:4px 10px;border-radius:4px;font-size:11px;line-height:1}
+  #ed-panel .ed-ph button:hover{border-color:var(--gold);color:var(--gold)}
+  .ed-f{display:block;margin-bottom:10px}
+  .ed-l{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:4px}
+  #ed-panel input[type=number]{width:100%;background:#0a0d12;border:1px solid var(--panel-border);
+    color:var(--ink);border-radius:4px;padding:7px 9px;font-size:13px;font-family:var(--mono)}
+  #ed-panel input:focus{outline:none;border-color:var(--gold)}
+  #ed-panel input[type=range]{width:100%}
+  .ed-row{display:flex;gap:6px}
+  .ed-row .ed-f{flex:1;margin-bottom:0}
+  .ed-list{border:1px solid var(--panel-border);border-radius:6px;padding:10px;margin-bottom:14px;background:rgba(255,255,255,.015)}
+  .ed-lh{display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:11px;
+    letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:8px}
+  .ed-add{background:rgba(87,185,138,.12);border:1px solid var(--green);color:var(--green);font-family:var(--mono);
+    font-size:10.5px;padding:4px 10px;cursor:pointer;border-radius:4px;white-space:nowrap}
+  .ed-check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-dim);margin-bottom:10px;cursor:pointer;font-family:var(--sans)}
+  .ed-check input{width:auto}
+  .ed-note{font-size:11px;color:var(--ink-faint);line-height:1.5;margin-top:6px}
+  #ed-fab{position:fixed;right:18px;bottom:18px;z-index:60;background:#151a22;border:1px solid var(--gold);color:var(--gold);
+    font-family:var(--mono);font-size:12.5px;letter-spacing:.08em;padding:11px 18px;border-radius:24px;cursor:pointer;
+    box-shadow:0 8px 30px rgba(0,0,0,.6);opacity:.85;transition:all .25s}
+  #ed-fab:hover{opacity:1;background:rgba(232,182,76,.15)}
 </style>
 </head>
 <body>
@@ -246,7 +304,45 @@ try{
 
 /* ---------- data (multi-story shape; v1 single-story accepted as degenerate case) ---------- */
 const RAW = window.STORY_DATA || {};
-const DATA = RAW.stories ? RAW : { start:'main', stories:{ main: RAW } };
+let DATA = RAW.stories ? RAW : { start:'main', stories:{ main: RAW } };
+
+/* ---------- edit mode (#edit) — soft gate + namespaced draft ----------
+   Same contract as the 2D engine (../engine/index.html): an optional gate.editPass
+   on the START story is a PLAIN-TEXT courtesy lock (readable in story-data.js),
+   NOT security; a correct entry is remembered for the browser session. Keys are
+   namespaced per path so two stories served on one origin never collide. */
+const ED_NS='story3d:'+location.pathname+':';
+function editUnlocked(){
+  const sk=(DATA.start && DATA.stories[DATA.start]) ? DATA.start : Object.keys(DATA.stories)[0];
+  const st=DATA.stories[sk]||{};
+  const want=String((st.gate&&st.gate.editPass)||'').trim();
+  if(!want) return true;
+  try{ if(sessionStorage.getItem(ED_NS+'pass')===want) return true; }catch(e){}
+  const got=prompt('This story’s editor is password-protected.\nEnter the edit password:');
+  if(got===want){ try{ sessionStorage.setItem(ED_NS+'pass',want); }catch(e){} return true; }
+  return false;
+}
+let EDIT=/^#?edit$/.test(location.hash);
+if(EDIT && !editUnlocked()){
+  EDIT=false;
+  /* strip #edit via replaceState (fires no hashchange) so the reload guard can't loop */
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+}
+addEventListener('hashchange',()=>{
+  // Reload ONLY when edit mode flips — '#s=<story>' level navigation must never reload.
+  const nowEdit=/^#?edit$/.test(location.hash);
+  if(nowEdit!==EDIT) location.reload();
+});
+if(EDIT){
+  // The draft (the whole multi-story container) is read ONLY in #edit — view mode
+  // always renders the published story-data.js. A draft with no chapters anywhere
+  // is ignored so a corrupt draft can never brick the boot.
+  try{
+    const d=JSON.parse(localStorage.getItem(ED_NS+'draft')||'null');
+    if(d && d.stories && Object.keys(d.stories).some(k=>((d.stories[k]||{}).chapters||[]).length)) DATA=d;
+  }catch(e){}
+}
+
 const START = DATA.start && DATA.stories[DATA.start] ? DATA.start : Object.keys(DATA.stories)[0];
 if(!START || !(DATA.stories[START].chapters||[]).length){
   window.__bootFail('story-data.js has no chapters — restore from story-data.backup.js.');
@@ -454,7 +550,9 @@ function ensureScene(key){
     }
   }
 
-  // stations
+  // stations — pass 1: build EVERY station mesh (and branch marker) first, so the
+  // portal pass below can resolve portal.object against the finished scene graph
+  const heroRigs=[];
   story.chapters.forEach((c,i)=>{
     const st=c.station||{x:0,y:0,z:-i*26};
     const g=new THREE.Group(); g.position.set(st.x, st.y||0, st.z);
@@ -468,30 +566,71 @@ function ensureScene(key){
     g.add(hero.group);
     scene.add(g);
     reg.stations.push({group:g, ringMat});
+    heroRigs.push({group:g, hero});
 
-    if(c.portal && hero.hit){
-      const ix={type:'portal', target:c.portal.target, label:c.portal.label||('Enter '+label(c.portal.target)),
-        chapter:i, rim:hero.rim, hover:false,
-        focus:g.position.clone().add(hero.focusLocal||new THREE.Vector3(0,1.5,0))};
-      hero.hit.userData.ix=ix;
-      reg.interactives.push(ix); reg.hitMeshes.push(hero.hit);
-    } else if(c.portal){
-      // Only station.kind:'portal' heroes create an in-scene click target today;
-      // portal.object name-lookup is a step-2 feature. The card's portal chip
-      // still works (it skips the dolly), so warn rather than fail silently.
-      console.warn('[engine-3d] chapter "'+(c.key||i)+'" declares a portal but station.kind "'+(st.kind||'monolith')+'" creates no in-scene click target — set station.kind:"portal" (card chip fallback active)');
-    }
     (c.branches||[]).forEach((b,bi)=>{
       const mk=buildBranchMarker(th,b);
       const side=(st.x>0?-1:1);
       mk.group.position.set(st.x+side*3.6, st.y||0, st.z+.5+bi*1.4);
       scene.add(mk.group);
       const ix={type:'branch', target:b.target, label:b.label||label(b.target),
-        chapter:i, rim:mk.rim, hover:false,
+        chapter:i, rims:[mk.rim], hover:false,
         focus:mk.group.position.clone().add(new THREE.Vector3(0,1.05,0))};
       mk.hit.userData.ix=ix;
       reg.interactives.push(ix); reg.hitMeshes.push(mk.hit);
     });
+  });
+
+  // portals — pass 2, resolved at build time. Order:
+  //   1. portal.object may name ANY scene object (scene.getObjectByName): an
+  //      enlarged invisible hit sphere + the rim-glow affordance attach to it;
+  //   2. else the chapter's OWN station hero when station.kind==='portal'
+  //      (also taken when portal.object names that hero — the crafted rig IS it);
+  //   3. neither resolves → console.warn (the card's portal chip still swaps
+  //      stories, without the dolly).
+  scene.updateMatrixWorld(true);   // Box3.setFromObject needs fresh world matrices
+  story.chapters.forEach((c,i)=>{
+    if(!c.portal) return;
+    const rig=heroRigs[i];
+    const named=c.portal.object ? scene.getObjectByName(c.portal.object) : null;
+    const ix={type:'portal', target:c.portal.target,
+      label:c.portal.label||('Enter '+label(c.portal.target)),
+      chapter:i, rims:[], hover:false, focus:null, dolly:2.05};
+    if(rig.hero.hit && (!named || named===rig.hero.group)){
+      // crafted portal-kind hero (fallback, and the name-resolves-to-itself case)
+      ix.rims=[rig.hero.rim];
+      ix.focus=rig.group.position.clone().add(rig.hero.focusLocal||new THREE.Vector3(0,1.5,0));
+      rig.hero.hit.userData.ix=ix;
+      reg.interactives.push(ix); reg.hitMeshes.push(rig.hero.hit);
+    }else if(named){
+      // name-lookup: any named scene object becomes the click target
+      const sph=new THREE.Box3().setFromObject(named).getBoundingSphere(new THREE.Sphere());
+      const r=Math.max(sph.radius,.8);
+      ix.focus=sph.center.clone();
+      ix.dolly=clamp(r*1.25+.6, 1.8, 7);   // dolly in until the object fills the frame
+      const hit=new THREE.Mesh(new THREE.SphereGeometry(Math.max(r*1.35, r+.6),12,10), INVIS());
+      hit.position.copy(sph.center);
+      scene.add(hit);
+      // rim-glow affordance: pulse the object's own emissive materials; an object
+      // with none gets a glowing shell in the story accent
+      named.traverse(o=>{
+        const ms=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+        ms.forEach(m=>{ if(m && m.emissive) ix.rims.push(m); });
+      });
+      if(!ix.rims.length){
+        const shellMat=new THREE.MeshStandardMaterial({color:0x000000, roughness:1, metalness:0,
+          emissive:new THREE.Color(th.accent), emissiveIntensity:.55, transparent:true, opacity:.3,
+          side:THREE.BackSide, depthWrite:false});
+        const shell=new THREE.Mesh(new THREE.SphereGeometry(r*1.08,24,18), shellMat);
+        shell.position.copy(sph.center);
+        scene.add(shell);
+        ix.rims.push(shellMat);
+      }
+      hit.userData.ix=ix;
+      reg.interactives.push(ix); reg.hitMeshes.push(hit);
+    }else{
+      console.warn('[engine-3d] chapter "'+(c.key||i)+'" declares a portal but neither resolves: portal.object "'+(c.portal.object||'')+'" matches no scene object (scene.getObjectByName) and station.kind "'+(((c.station||{}).kind)||'monolith')+'" builds no portal hero — name a scene object in portal.object or set station.kind:"portal" (card chip fallback active)');
+    }
   });
 
   // resolve spin[] targets (story clock — driven by scroll progress only)
@@ -896,6 +1035,165 @@ window.__ENGINE_READY=true;
 bootNote.textContent='SCENE READY — dummy template content';
 beginBtn.disabled=false;
 beginBtn.textContent=(DATA.stories[START].gate&&DATA.stories[START].gate.button)||'Begin the story';
+
+/* ============================================================
+   EDIT MODE UI — "where the camera flies"
+   Camera/station geometry only, by design: text and media stay in the 2D
+   engine's panel (README). Every change mutates DATA, rebuilds the active
+   scene (curves AND station meshes both derive from station x/y/z), and
+   flies the camera live. Drafts autosave to the namespaced key set up above;
+   Save writes story-data.js behind the same empty-payload guard as the 2D
+   engine, so a broken page can never blank the data file.
+   ============================================================ */
+if(EDIT){
+  document.body.classList.add('editing');
+  const el=(tag,cls,html)=>{ const e=document.createElement(tag); if(cls)e.className=cls;
+    if(html!=null)e.innerHTML=html; return e; };
+  let edIdx=-1, edFileHandle=null;
+
+  const edDraft=()=>{ try{ localStorage.setItem(ED_NS+'draft', JSON.stringify(DATA)); }catch(e){} };
+  const edToast=msg=>{ bar.querySelector('.ed-hint').textContent=msg; };
+
+  /* Rebuild the active scene from mutated data, holding scroll position: station
+     meshes, curves, cards and anchors are all derived, so a full re-activate is
+     the only always-correct refresh (cheap at template scale). */
+  function edApply(){
+    const y=scrollY;
+    delete SCENES[ACTIVE];
+    activateStory(ACTIVE, y);
+    edDraft();
+  }
+
+  /* ---- top bar ---- */
+  const bar=el('div'); bar.id='ed-bar';
+  bar.append(el('span','ed-t','✏️ CAMERA EDIT'));
+  const pick=document.createElement('select');
+  Object.keys(DATA.stories).forEach(k=>{ const o=document.createElement('option');
+    o.value=k; o.textContent=label(k); pick.append(o); });
+  pick.value=ACTIVE;
+  pick.addEventListener('change',()=>{ enterStory(pick.value,'portal'); setTimeout(edSync,60); });
+  bar.append(pick);
+
+  const bSave=el('button',null,'💾 Save to story-data.js');
+  const bDl=el('button',null,'⬇ Download copy');
+  const bReset=el('button',null,'↩ Discard draft');
+  const bExit=el('button',null,'Exit edit mode');
+  bar.append(bSave,bDl,bReset,bExit);
+  bar.append(el('span','ed-hint','Scroll to a station — its camera fields load below.'));
+  document.body.appendChild(bar);
+
+  /* ---- serialize + guarded save (2D-engine contract) ---- */
+  const edSerialize=()=>'/* story-data.js — camera edited via index.html#edit */\n'
+    + 'window.STORY_DATA = ' + JSON.stringify(DATA,null,1) + ';\n';
+  const edPayloadOK=txt=>!!(txt && txt.length>400 && txt.indexOf('window.STORY_DATA')>-1
+    && DATA.stories && Object.keys(DATA.stories).some(k=>((DATA.stories[k]||{}).chapters||[]).length));
+  function edDownload(){
+    const txt=edSerialize();
+    if(!edPayloadOK(txt)){ edToast('⚠ Save blocked — the story looks empty.'); return; }
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([txt],{type:'text/javascript'}));
+    a.download='story-data.js'; a.click();
+    edToast('Downloaded story-data.js — replace the file in this folder.');
+  }
+  async function edSave(){
+    const txt=edSerialize();
+    if(!edPayloadOK(txt)){ edToast('⚠ Save blocked — the story looks empty.'); return; }
+    if(!window.showSaveFilePicker){ edDownload(); return; }
+    try{
+      if(!edFileHandle){
+        edToast('Pick this folder’s story-data.js to overwrite it.');
+        edFileHandle=await showSaveFilePicker({suggestedName:'story-data.js',
+          types:[{description:'JavaScript',accept:{'text/javascript':['.js']}}]});
+      }
+      const w=await edFileHandle.createWritable(); await w.write(txt); await w.close();
+      edToast('✔ Saved. Reload without #edit to see the published view.');
+    }catch(e){ if(e&&e.name!=='AbortError') edDownload(); }
+  }
+  bSave.addEventListener('click',edSave);
+  bDl.addEventListener('click',edDownload);
+  bReset.addEventListener('click',()=>{
+    if(!confirm('Throw away unsaved camera edits and reload from story-data.js?')) return;
+    try{ localStorage.removeItem(ED_NS+'draft'); }catch(e){}
+    location.reload();
+  });
+  bExit.addEventListener('click',()=>{ location.hash=''; });
+
+  /* ---- per-chapter panel ---- */
+  const num=(label,get,set,step)=>{
+    const w=el('label','ed-f'); w.append(el('span','ed-l',label));
+    const i=document.createElement('input'); i.type='number'; i.step=step||'0.5';
+    i.value=get();
+    i.addEventListener('input',()=>{ const v=parseFloat(i.value); if(Number.isFinite(v)){ set(v); edApply(); } });
+    w.append(i); return w;
+  };
+  function edPanel(i){
+    const old=document.getElementById('ed-panel'); if(old) old.remove();
+    const c=CH[i]; if(!c) return;
+    c.station=Object.assign({x:0,y:0,z:-i*26}, c.station||{});
+    c.cam=Object.assign({dx:0,dy:1.6,dz:8.3}, c.cam||{});
+    const p=el('div'); p.id='ed-panel';
+    const ph=el('div','ed-ph');
+    ph.append(el('span','', 'ST '+String(i).padStart(2,'0')+' · '+esc(c.short||c.key||'')));
+    const tools=el('div','ed-tools');
+    const dockL=el('button',null,'⇤'), dockR=el('button',null,'⇥');
+    dockL.addEventListener('click',()=>p.classList.remove('dock-right'));
+    dockR.addEventListener('click',()=>p.classList.add('dock-right'));
+    tools.append(dockL,dockR); ph.append(tools); p.append(ph);
+
+    p.append(el('div','ed-l','station — where this stop sits in the scene'));
+    const r1=el('div','ed-row');
+    r1.append(num('x', ()=>c.station.x, v=>c.station.x=v),
+              num('y', ()=>c.station.y, v=>c.station.y=v),
+              num('z — depth', ()=>c.station.z, v=>c.station.z=v, '1'));
+    p.append(r1, el('div','ed-note','z is the depth axis: more negative = further down the timeline.'));
+
+    p.append(el('div','ed-l','camera offset from the station'));
+    const r2=el('div','ed-row');
+    r2.append(num('dx', ()=>c.cam.dx, v=>c.cam.dx=v),
+              num('dy', ()=>c.cam.dy, v=>c.cam.dy=v),
+              num('dz — distance', ()=>c.cam.dz, v=>c.cam.dz=v));
+    p.append(r2);
+
+    const zoom=document.createElement('input');
+    zoom.type='range'; zoom.min='2.5'; zoom.max='22'; zoom.step='0.1'; zoom.value=c.cam.dz;
+    zoom.addEventListener('input',()=>{ c.cam.dz=parseFloat(zoom.value); edApply(); });
+    const zw=el('label','ed-f'); zw.append(el('span','ed-l','zoom (left = closer, right = wider)'), zoom);
+    p.append(zw);
+
+    const aimOn=el('label','ed-check');
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!c.aim;
+    const aimBox=el('div');
+    const paintAim=()=>{ aimBox.innerHTML='';
+      if(!c.aim) return;
+      const r=el('div','ed-row');
+      r.append(num('aim x', ()=>c.aim.x, v=>c.aim.x=v),
+               num('aim y', ()=>c.aim.y, v=>c.aim.y=v),
+               num('aim z', ()=>c.aim.z, v=>c.aim.z=v, '1'));
+      aimBox.append(r);
+    };
+    cb.addEventListener('change',()=>{
+      c.aim = cb.checked ? {x:c.station.x, y:(c.station.y||0)+1.1, z:c.station.z} : undefined;
+      if(!cb.checked) delete c.aim;
+      paintAim(); edApply();
+    });
+    aimOn.append(cb, document.createTextNode('override what the camera looks at'));
+    p.append(aimOn, aimBox); paintAim();
+
+    p.append(el('div','ed-note','Every change flies the camera live and autosaves a draft in this browser. '
+      + 'Text, media and story structure are edited in the 2D engine — see README.'));
+    document.body.appendChild(p);
+    edIdx=i;
+  }
+
+  /* follow the reader: the panel always shows the station they are parked at */
+  function edSync(){
+    pick.value=ACTIVE;
+    const i=Math.max(0, Math.min(CH.length-1, Math.round(smoothP)));
+    if(i!==edIdx) edPanel(i);
+  }
+  addEventListener('scroll', edSync, {passive:true});
+  edSync();
+}
 
 /* verification bridge (threejs-devtools MCP / headless self-tests) */
 window.__ENGINE={

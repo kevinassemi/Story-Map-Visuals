@@ -5,14 +5,23 @@
 //   3. time-proportional x for dated series (unequal gaps render unequal),
 //   4. the whole page is built from engine/story-kit.jsx — no story-local
 //      copies of ChapterRail / Director / Dash / Stat.
+// Chapter 04 additionally demos the two newest engine kits:
+//   • engine/edit-kit.jsx — owner edit mode (#edit or Ctrl+Shift+E, soft
+//     password "demo"): card text, a KPI NUMBER and chart-row values are
+//     editable, drafts persist per-browser, JSON export/import round-trips.
+//   • engine/media-kit.jsx — YouTubeCard click-to-load (nothing loads from
+//     YouTube until the reader presses play).
 // No basemap binary: the "world" is a synthetic vector backdrop. Every number
 // here is ILLUSTRATIVE DEMO DATA and labeled as such (chart-honesty rules).
 const { Stage, Sprite, useSprite, useTime, Easing, clamp } = window;
 const {
   StoryTheme, boolProp, DirectorProvider, DirectorPanel, ChapterRail,
   StartControl, ScreenLabel, CameraRig, Dash, TransitCaption,
+  Bar, ChartLabel, chartProgress,
 } = window.StoryKit;
 const { D3LineChart, D3AreaChart } = window.StoryD3;
+const { EditProvider, useEditable, useEditActive, EditPencil, Editable } = window.EditKit;
+const { YouTubeCard } = window.MediaKit;
 
 const th = StoryTheme;
 const WW = 2400, WH = 1600;                      // world (backdrop) size in stage units
@@ -22,6 +31,7 @@ const STATION = [
   { x: 760,  y: 700,  label: 'STATION 01' },
   { x: 1640, y: 900,  label: 'STATION 02' },
   { x: 1200, y: 420,  label: 'STATION 03' },
+  { x: 1980, y: 1180, label: 'STATION 04' },
 ];
 const Backdrop = React.memo(function Backdrop() {
   return (
@@ -64,9 +74,10 @@ const DATED = DAY_OFFSETS.map((d, i) => ({
 const CONFIG = {
   key: 'd3demo:director',
   chapters: [
-    { key: 'lines', n: '01', short: 'Line Chart',  camera: { x: 760,  y: 700, scale: 1.5 } },
-    { key: 'area',  n: '02', short: 'Dated Area',  camera: { x: 1640, y: 900, scale: 1.6 } },
-    { key: 'scrub', n: '03', short: 'Scrub Test',  camera: { x: 1200, y: 420, scale: 1.15 } },
+    { key: 'lines',  n: '01', short: 'Line Chart',   camera: { x: 760,  y: 700,  scale: 1.5 } },
+    { key: 'area',   n: '02', short: 'Dated Area',   camera: { x: 1640, y: 900,  scale: 1.6 } },
+    { key: 'scrub',  n: '03', short: 'Scrub Test',   camera: { x: 1200, y: 420,  scale: 1.15 } },
+    { key: 'extras', n: '04', short: 'Edit + Media', camera: { x: 1980, y: 1180, scale: 1.45 } },
   ],
   defaults: { dwell: 12, travel: 3.5, pullback: 0.94 },
   limits: { dwell: [5, 26], travel: [1, 9], pullback: [0.6, 1] },
@@ -125,6 +136,37 @@ function ScrubProof() {
 }
 
 // ── Overlay (cards per chapter) ──────────────────────────────────────────────
+// ── Chapter 04 card — owner edit mode + click-to-load media ─────────────────
+// Proves both kits end-to-end: the title, the blurb and the KPI NUMBER are
+// override-backed (pencil → field editor → JSON export), and the video loads
+// nothing from YouTube until the reader presses play.
+function ExtrasCard() {
+  const editing = useEditActive();
+  const title = useEditable('extras', 'title', 'Owner-editable, click-to-load');
+  const desc = useEditable('extras', 'desc',
+    'Enter edit mode (#edit or Ctrl+Shift+E, password "demo") and every pencil opens a field editor — including the number beside it. Drafts stay in this browser; JSON export hands them back to the story source.');
+  const reach = useEditable('extras', 'kpi.reach', 1240);
+  return (
+    <Dash n="04" side="left" accent={th.WARN}
+      kicker="EDIT KIT · MEDIA KIT"
+      title={title}
+      desc={desc}
+      stats={[
+        { v: String(reach), l: 'demo KPI — editable number' },
+        { v: editing ? 'ON' : 'OFF', l: 'edit session' },
+      ]}
+      chart={
+        <div>
+          <EditPencil ch="extras" field="kpi.reach" fallback={1240} label="demo KPI" kind="number"/>
+          <YouTubeCard id="aqz-KE-bpKQ" width={520}
+            title="Big Buck Bunny (Blender Foundation)"
+            caption="Click-to-load: nothing is requested from YouTube until you press play."/>
+        </div>
+      }
+    />
+  );
+}
+
 function Overlay({ CHT, DUR }) {
   const A = (k) => CHT.find((c) => c.key === k).arrive;
   const L = (k) => CHT.find((c) => c.key === k).leave;
@@ -191,6 +233,10 @@ function Overlay({ CHT, DUR }) {
           desc="This chart's reveal is bound to chapter progress instead of an entrance tween — proof the adapter is a pure function of story time."
           chart={<ScrubProof/>}/>
       </Sprite>
+
+      <Sprite start={A('extras') + 0.4} end={L('extras')}>
+        <ExtrasCard/>
+      </Sprite>
     </div>
   );
 }
@@ -204,6 +250,9 @@ function D3DemoApp(props) {
     <DirectorProvider config={CONFIG}>
       {({ DUR, CHT }) => (
         <Stage width={1920} height={1080} duration={DUR} background="#060b14" persistKey="d3demo" autoplay={autoplay} loop>
+          {/* Edit chrome portals to document.body, so it stays out of the
+              exportable root (HANDOFF finding 5); the pass is a soft gate. */}
+          <EditProvider config={{ storyKey: 'd3demo', editPass: 'demo', theme: th }}>
           <ScreenLabel>
             <CameraRig worldWidth={WW} worldHeight={WH} background="#060b14">
               <Backdrop/>
@@ -213,6 +262,7 @@ function D3DemoApp(props) {
             <DirectorPanel show={showDirector}/>
             <StartControl/>
           </ScreenLabel>
+          </EditProvider>
         </Stage>
       )}
     </DirectorProvider>

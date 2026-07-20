@@ -203,6 +203,12 @@ never wall-clock, so scrubbing back unwinds the spin. Give chapters an optional
 360 inspection of a product/exhibit = `turns:1` across its chapter's span. Under
 `prefers-reduced-motion`, set the final rotation and skip the tween.
 
+**`from`/`to` are in chapter-index units** — the same continuous chapter index `p`
+that drives the camera (0 = first chapter, N−1 = last), *not* a normalized 0–1.
+Default is the owning chapter's span (the reference engine seeds `i−0.55 … i+0.55`).
+Decision recorded in `docs/story-schema.md` §9.12; keep engine, skill and schema
+on this one unit.
+
 **Image portals**: a selectable object or framed image that the reader clicks (or
 scrolls through) to **zoom into a new scene** — map → interior, video act → live 3D,
 scene → sub-story. Zero-dep recipe that holds up on mobile:

@@ -4,7 +4,9 @@
    rewrites this file), or by hand here. Keep a story-data.backup.js beside it.
    gate.editPass: "" = the editor opens freely; set a word to soft-lock #edit behind
    a prompt (PLAIN TEXT — a courtesy gate, not security; see README.md).
-   Charts: chapters[].charts is an array of {type:'bar'|'line'|'donut'|'bignum', …};
+   gate.basemapStyle: 'hybrid' (default → basemap.jpg) or 'simple' (→ basemap-simple.jpg)
+   picks which basemap file loads; toggle it on the editor's Cover page (see README.md).
+   Charts: chapters[].charts is an array of {type:'bar'|'dumbbell'|'line'|'donut'|'bignum', …};
    the legacy single chapters[].chart {title,rows,note} still renders (as bars).
    Camera coords are world pixels under the projection in index.html:
    bbox -123.6,36.98,-121.2,38.6 · 3000x2560 · x=(lon+123.6)*1250 · y=(38.6-lat)*1580.25 */
@@ -20,6 +22,7 @@ window.STORY_DATA = {
   "bg": "",
   "bgKind": "auto",
   "bgOpacity": 0.35,
+  "basemapStyle": "hybrid",
   "editPass": ""
  },
  "pins": [
@@ -64,7 +67,7 @@ window.STORY_DATA = {
    "cam": { "x": 1471, "y": 1222, "s": 1.15 },
    "align": "left",
    "title": "A chapter built on KPIs and charts of every type",
-   "lede": "KPI tiles count up on first view. Below them, <strong>charts</strong> holds any number of charts — bar, line, donut, or one big number — each drawn from plain data rows with direct value labels and a Table button (the accessible twin). Entrance animations run once, then latch: scrolling away and back never replays them. Real numbers only — ranges stay ranges (see the skill's chart-honesty rules).",
+   "lede": "KPI tiles count up on first view. Below them, <strong>charts</strong> holds any number of charts — bar, dumbbell, line, donut, or one big number — each drawn from plain data rows with direct value labels and a Table button (the accessible twin). Entrance animations run once, then latch: scrolling away and back never replays them. Real numbers only — ranges stay ranges (see the skill's chart-honesty rules).",
    "paras": [],
    "quote": { "text": "", "by": "", "src": "" },
    "kpis": [
@@ -96,6 +99,16 @@ window.STORY_DATA = {
       { "l": "2024", "v": 71 }
      ],
      "note": "Every point carries a direct value label (set d to override the printed text). The line draws itself on first view, from a zero-based scale."
+    },
+    {
+     "type": "dumbbell",
+     "title": "A dumbbell chart (charts[] · type:dumbbell)",
+     "rows": [
+      { "l": "First measure — defaults: gray before-dot, red after-dot", "a": 12, "b": 44 },
+      { "l": "Second measure — custom end labels and colors, a decrease", "a": 61, "b": 38, "da": "61 units", "db": "38 units", "ca": "#5aa2e8", "cb": "#e8b64c" },
+      { "l": "Third measure — no change: the dots sit together", "a": 25, "b": 25 }
+     ],
+     "note": "Each row is a before → after pair on a shared zero-based track: a is the before value, b the after value. The after-dot slides from a to b once on first view, then latches. da/db override the printed end labels; ca/cb recolor the dots."
     },
     {
      "type": "donut",

@@ -225,11 +225,16 @@ function DirectorProvider({ config, theme, children }) {
 // stock Stage either modulo-teleports (playing) or strands the playhead past
 // every overlay (paused). Mount this anywhere inside Stage; it snaps the
 // playhead back into [0, duration] whenever duration changes.
+// Layout effect (not passive): the clamp must commit in the same paint as the
+// duration change, or a paused story flashes one frame with every overlay
+// Sprite unmounted (time > DUR) before snapping back. This matches the
+// original in-story fix, which clamped inside the same event handler.
 function PlayheadClamp() {
   const { time, duration, setTime } = useTimeline();
   const tRef = React.useRef(time);
   tRef.current = time;
-  React.useEffect(() => {
+  const useClampEffect = React.useLayoutEffect || React.useEffect;
+  useClampEffect(() => {
     if (tRef.current > duration) setTime(clamp(tRef.current, 0, duration));
   }, [duration, setTime]);
   return null;

@@ -9,8 +9,10 @@
   story-scroll reference engine (template).
   All content lives in story-data.js (window.STORY_DATA) — this file is the engine and
   should stay content-free. Open index.html#edit (or the local-only pencil button) to
-  edit everything visually. basemap.jpg is NOT bundled: fetch real imagery at the exact
-  bbox in the GEO/PROJECTION section below — recipe in
+  edit everything visually. Basemaps are NOT bundled: fetch real imagery at the exact
+  bbox in the GEO/PROJECTION section below — two-file convention: basemap.jpg (hybrid
+  aerial, the default) + optional basemap-simple.jpg (simpler base), switched by
+  gate.basemapStyle ('hybrid'|'simple', Cover-panel toggle); recipes for each style in
   ../../../story-common/reference/basemap.md (never AI-generate a map).
   Self-contained: zero deps, works from file://, no runtime network requests — the one
   sanctioned exception is a {kind:'youtube'} exhibit, which injects its iframe only
@@ -389,8 +391,10 @@ if(EDIT){
 /*__END_STORY_DATA__*/
 
 /* ============================================================
-   GEO / PROJECTION  (must match the basemap.jpg fetch exactly —
-   recipe: ../../../story-common/reference/basemap.md)
+   GEO / PROJECTION  (must match the basemap fetches exactly —
+   BOTH style files share this bbox/size: basemap.jpg (hybrid
+   aerial) + basemap-simple.jpg (simpler base); recipes:
+   ../../../story-common/reference/basemap.md)
    Template region: San Francisco Bay Area
    bbox = -123.6,36.98,-121.2,38.6  ·  size = 3000x2560
    ============================================================ */
@@ -558,6 +562,7 @@ function renderChart(ch){
   if(!rows.length) return '';
   if(ch.type==='line') return lineChart(t,rows,note,ch.color);
   if(ch.type==='donut') return donutChart(t,rows,note);
+  if(ch.type==='dumbbell') return dumbbellChart(t,rows,note);
   return hbar(t,rows,note);
 }
 function lineChart(title,rows,note,color){
@@ -621,6 +626,39 @@ function bignumChart(title,ch,note){
   const tbl=`<table><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody><tr><td>${esc(title)}</td><td>${esc(shown)}</td></tr></tbody></table>`;
   return `<div class="chart-wrap"><div class="ct"><span>${esc(title)}</span><button type="button">Table</button></div>
     <svg viewBox="0 0 520 80" width="100%" role="img" aria-label="${esc(title)}: ${esc(shown)}">${svg}</svg>
+    ${note?`<div class="cnote">${note}</div>`:''}${tbl}</div>`;
+}
+function dumbbellChart(title,rows,note){
+  /* before→after dumbbell — rows {l, a, b, da?, db?, ca?, cb?}: per row a faint
+     full-width track, the a-dot (before, gray by default), the b-dot (after, red by
+     default) + a connector, and DIRECT labels on the outer side of each dot (outer
+     sides can never collide). Zero-based scale like lineChart (honest baseline).
+     Markup is authored in its FINAL state; the entrance tween (runChartAnim) slides
+     the b-dot + connector from a to b once, then latches like every chart tween. */
+  const w=520, rowH=46, trackL=70, trackR=w-70;
+  const va=r=>Math.max(0,+r.a||0), vb=r=>Math.max(0,+r.b||0);
+  const max=Math.max.apply(null,rows.map(r=>Math.max(va(r),vb(r))).concat([1]));
+  const X=v=>trackL+(v/max)*(trackR-trackL);
+  let y=6, svg='';
+  rows.forEach(r=>{
+    const a=va(r), b=vb(r), xa=X(a), xb=X(b), cy=y+30;
+    const la=(r.da!=null&&r.da!=='')?r.da:String(r.a!=null?r.a:a);
+    const lb=(r.db!=null&&r.db!=='')?r.db:String(r.b!=null?r.b:b);
+    const aOuterLeft=a<=b;   // each label sits on the OUTER side of its dot
+    svg+=`<text x="0" y="${y+13}" font-size="11.5" fill="#9aa4b2">${esc(r.l)}</text>`;
+    svg+=`<line x1="${trackL}" y1="${cy}" x2="${trackR}" y2="${cy}" stroke="rgba(255,255,255,.12)" stroke-width="2"></line>`;
+    svg+=`<line class="db-con" data-xa="${xa.toFixed(1)}" data-xb="${xb.toFixed(1)}" x1="${xa.toFixed(1)}" y1="${cy}" x2="${xb.toFixed(1)}" y2="${cy}" stroke="${r.cb||'#ff5c5c'}" stroke-width="3" opacity=".55"></line>`;
+    svg+=`<circle cx="${xa.toFixed(1)}" cy="${cy}" r="5.5" fill="${r.ca||'#6b7686'}"></circle>`;
+    svg+=`<circle class="db-b" data-xa="${xa.toFixed(1)}" data-xb="${xb.toFixed(1)}" cx="${xb.toFixed(1)}" cy="${cy}" r="5.5" fill="${r.cb||'#ff5c5c'}"></circle>`;
+    svg+=`<text x="${(aOuterLeft?xa-11:xa+11).toFixed(1)}" y="${cy+4}" text-anchor="${aOuterLeft?'end':'start'}" font-size="11.5" font-weight="700" fill="${r.ca||'#9aa4b2'}">${esc(la)}</text>`;
+    svg+=`<text class="db-lb" x="${(aOuterLeft?xb+11:xb-11).toFixed(1)}" y="${cy+4}" text-anchor="${aOuterLeft?'start':'end'}" font-size="11.5" font-weight="700" fill="${r.cb||'#e8ebf0'}">${esc(lb)}</text>`;
+    y+=rowH;
+  });
+  const cell=(dv,v)=>esc((dv!=null&&dv!=='')?dv:v);
+  const tbl='<table><thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead><tbody>'+
+    rows.map(r=>`<tr><td>${esc(r.l)}</td><td>${cell(r.da,r.a)}</td><td>${cell(r.db,r.b)}</td></tr>`).join('')+'</tbody></table>';
+  return `<div class="chart-wrap"><div class="ct"><span>${esc(title)}</span><button type="button">Table</button></div>
+    <svg viewBox="0 0 ${w} ${y+2}" width="100%" role="img" aria-label="${esc(title)}" data-chartanim="dumbbell">${svg}</svg>
     ${note?`<div class="cnote">${note}</div>`:''}${tbl}</div>`;
 }
 
@@ -783,6 +821,20 @@ function runChartAnim(svg){
         s.setAttribute('stroke-dashoffset',(C/4-acc).toFixed(2));
         acc+=len;
       });
+    };
+  } else if(kind==='dumbbell'){
+    // the after-dot (and its connector end) slides a→b; the after-label fades in
+    // as it lands. data-xa/data-xb carry the exact authored geometry, so e=1
+    // restores the final-state markup byte-for-byte.
+    const dots=Array.prototype.slice.call(svg.querySelectorAll('.db-b'));
+    const cons=Array.prototype.slice.call(svg.querySelectorAll('.db-con'));
+    const labs=Array.prototype.slice.call(svg.querySelectorAll('.db-lb'));
+    if(!dots.length) return;
+    paint=e=>{
+      const at=el=>{ const xa=parseFloat(el.dataset.xa)||0, xb=parseFloat(el.dataset.xb)||0; return (xa+(xb-xa)*e).toFixed(1); };
+      dots.forEach(d=>d.setAttribute('cx',at(d)));
+      cons.forEach(cn=>cn.setAttribute('x2',at(cn)));
+      labs.forEach(l=>{ l.style.opacity=String(Math.min(1,Math.max(0,(e-0.55)/0.45))); });
     };
   }
   if(!paint) return;
@@ -954,10 +1006,23 @@ function readGateDefaults(){
     button: q('#beginBtn')     ? q('#beginBtn').textContent   : 'Begin the story',
     tlStart: q('#tstrip .yr')  ? q('#tstrip .yr').textContent : '',
     tlEnd: (document.querySelectorAll('#tstrip .yr')[1]||{}).textContent || '',
-    bg:'', bgKind:'auto', bgOpacity:0.35, bgFit:'cover', bgPosX:50, bgPosY:50, bgZoom:1, editPass:''
+    bg:'', bgKind:'auto', bgOpacity:0.35, bgFit:'cover', bgPosX:50, bgPosY:50, bgZoom:1, basemapStyle:'hybrid', editPass:''
   };
 }
+/* basemap style switch — gate.basemapStyle: 'hybrid' (default → basemap.jpg) or
+   'simple' (→ basemap-simple.jpg). Two-file convention: BOTH files are fetched at
+   the same GEO/PROJECTION bbox/size (recipes per style in
+   ../../../story-common/reference/basemap.md) and both are optional — the img's
+   onerror graceful-hide keeps a missing style invisible, never broken. Called from
+   applyGate, so the Cover panel's toggle swaps the map live (no reload). */
+function applyBasemap(){
+  const img=document.querySelector('#world img.base'); if(!img) return;
+  const style=((SD.gate&&SD.gate.basemapStyle)==='simple')?'simple':'hybrid';
+  const src=(style==='simple')?'basemap-simple.jpg':'basemap.jpg';
+  if(img.getAttribute('src')!==src){ img.style.display=''; img.setAttribute('src',src); }
+}
 function applyGate(){
+  applyBasemap();   // basemap style rides the gate object (edited on the Cover panel)
   const g=SD.gate; if(!g) return;
   const set=(sel,html)=>{ const el=document.querySelector(sel); if(el&&html!=null) el.innerHTML=html; };
   set('#gate .kicker',g.kicker); set('#gate h1',g.title); set('#gate .sub',g.sub); set('#gate .prov',g.prov);
@@ -1157,14 +1222,34 @@ function edMediaItem(box,m,idx,repaint){
 
 /* ---- chart item editor (charts[] — every type editable AND addable, including on
         chapters born without any chart; legacy chart:{} is migrated in openPanel) ---- */
-const ED_CHART_TYPES=[['bar','horizontal bars'],['line','line over time'],['donut','donut — shares of a whole'],['bignum','one big number']];
+const ED_CHART_TYPES=[['bar','horizontal bars'],['dumbbell','dumbbell — before → after'],['line','line over time'],['donut','donut — shares of a whole'],['bignum','one big number']];
 function edChartItem(box,ch,idx,repaint){
-  box.append(fSelect('chart type',ch.type||'bar',ED_CHART_TYPES,v=>{ ch.type=v; if(v!=='bignum')ch.rows=ch.rows||[]; repaint(); }));
+  box.append(fSelect('chart type',ch.type||'bar',ED_CHART_TYPES,v=>{
+    /* dumbbell rows are {l,a,b,…} while bar/line/donut rows are {l,v,…} — convert on
+       a type switch so the chart never renders broken: v becomes the after value
+       (before seeded 0), and switching away keeps the after value as v. */
+    const wasDb=(ch.type==='dumbbell'), isDb=(v==='dumbbell');
+    ch.type=v;
+    if(v!=='bignum') ch.rows=ch.rows||[];
+    if(isDb&&!wasDb) ch.rows=ch.rows.map(r=>('a' in r||'b' in r)?r:{l:r.l||'',a:0,b:(+r.v||0),da:'',db:r.d||'',cb:r.c||''});
+    else if(wasDb&&!isDb) ch.rows=ch.rows.map(r=>('v' in r)?r:{l:r.l||'',v:(+r.b||0),d:r.db||'',c:r.cb||''});
+    repaint();
+  }));
   box.append(fText('title',ch.title,v=>ch.title=v));
   if((ch.type||'bar')==='bignum'){
     box.append(fNum('the number (drives the one-time count-up)',ch.value,v=>ch.value=v),
       fText('text shown instead (optional — e.g. $5.65M; keep it short)',ch.d,v=>ch.d=v),
       fText('suffix while counting (e.g. %)',ch.suffix,v=>ch.suffix=v));
+  } else if((ch.type||'bar')==='dumbbell'){
+    box.append(fList('rows — each a before → after pair',ch.rows=ch.rows||[],(b,x)=>{
+      b.append(fText('label',x.l,v=>x.l=v),
+               fNum('before value (a)',x.a,v=>x.a=v??0),
+               fNum('after value (b)',x.b,v=>x.b=v??0),
+               fText('before label shown (optional)',x.da,v=>x.da=v),
+               fText('after label shown (optional)',x.db,v=>x.db=v),
+               fText('before dot color (optional, e.g. #6b7686)',x.ca,v=>x.ca=v),
+               fText('after dot color (optional, e.g. #ff5c5c)',x.cb,v=>x.cb=v));
+    },()=>({l:'',a:0,b:0,da:'',db:''})));
   } else {
     const noun=ch.type==='donut'?'slices':(ch.type==='line'?'points':'bars');
     box.append(fList(noun,ch.rows=ch.rows||[],(b,x)=>{
@@ -1325,6 +1410,12 @@ function openGatePanel(){
   p.append(fText('“drawn from” line — HTML ok',g.prov,v=>{g.prov=v; gq();},true));
   p.append(fText('button text',g.button,v=>{g.button=v; gq();}));
   p.append(fText('edit password (optional) — with one set, opening #edit asks for it once per browser session. Stored as PLAIN TEXT in story-data.js: a courtesy lock, NOT security.',g.editPass,v=>{ g.editPass=v; edQueue(); }));
+  // basemap style — swaps the big map live (visible once this cover preview closes);
+  // both files sit beside index.html, fetched at the same bbox (README + basemap.md)
+  p.append(fSelect('map style — which basemap file loads behind the whole story (a missing file just hides)',
+    g.basemapStyle||'hybrid',
+    [['hybrid','hybrid aerial — basemap.jpg (the default)'],['simple','simpler base — basemap-simple.jpg']],
+    v=>{ g.basemapStyle=v; gq(); }));
   const tlRow=edEl('div','ed-row');
   const tlA=fText('timeline strip — left label',g.tlStart,v=>{g.tlStart=v; gq();});
   const tlB=fText('timeline strip — right label',g.tlEnd,v=>{g.tlEnd=v; gq();});

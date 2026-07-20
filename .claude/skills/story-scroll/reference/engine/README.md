@@ -11,10 +11,18 @@ To start a new story:
 
 1. **Copy this folder** to the story's home and create an empty `media/` beside
    `index.html`.
-2. **Fetch `basemap.jpg`** — real imagery at the exact bbox in `index.html`'s
-   GEO/PROJECTION section (recipe: `../../../story-common/reference/basemap.md`).
-   Changing the region = change the bbox constants AND fetch imagery to match.
-   Until the file exists the engine hides the missing basemap gracefully.
+2. **Fetch the basemap(s)** — real imagery at the exact bbox in `index.html`'s
+   GEO/PROJECTION section. Two-file convention, both fetched at the **same bbox/size**
+   (recipes for each style: `../../../story-common/reference/basemap.md`):
+   - `basemap.jpg` — the **hybrid aerial** style (real imagery + labeled reference
+     layer; the platform default).
+   - `basemap-simple.jpg` — an optional **simpler base** (e.g. a clean vector/political
+     style) for stories where aerial texture fights the overlay.
+   `gate.basemapStyle` in `story-data.js` (`"hybrid"`, the default, or `"simple"`)
+   picks which file loads; the editor's **Cover page** carries the toggle and swaps
+   the map live, no reload. Changing the region = change the bbox constants AND
+   fetch imagery to match. Either file may be absent — the engine hides a missing
+   basemap gracefully (so you can ship hybrid-only and add the simple base later).
 3. **Replace `story-data.js`** — every content field lives there
    (`window.STORY_DATA = { gate, pins, lines, chapters }`); the dummy chapters
    demonstrate every block type (KPIs; charts of every type; the seven media kinds;
@@ -41,12 +49,16 @@ To start a new story:
   - Any missing file renders a labeled EVIDENCE SLOT placeholder — the site never
     looks broken while media is pending.
 - **Charts** (`chapters[].charts[]`): an array of
-  `{type:'bar'|'line'|'donut'|'bignum', title, rows|value, note}` — each renders as
-  data-driven inline SVG with **direct value labels** and a hidden `<table>` twin
-  behind the "Table" button (chart-honesty rules). Entrance tweens — line draw,
-  donut sweep, big-number count-up — fire once on first view, **latch, and never
-  replay on scroll-back**; `prefers-reduced-motion` readers (and panes without
-  animation frames) get the finished chart immediately. `bignum` takes
+  `{type:'bar'|'dumbbell'|'line'|'donut'|'bignum', title, rows|value, note}` — each
+  renders as data-driven inline SVG with **direct value labels** and a hidden
+  `<table>` twin behind the "Table" button (chart-honesty rules). Entrance tweens —
+  line draw, dumbbell slide, donut sweep, big-number count-up — fire once on first
+  view, **latch, and never replay on scroll-back**; `prefers-reduced-motion` readers
+  (and panes without animation frames) get the finished chart immediately.
+  `dumbbell` rows are before → after pairs `{l, a, b, da?, db?, ca?, cb?}` (label,
+  before/after values, printed end labels, dot colors): each row draws a track, two
+  dots + a connector, and a direct label on the outer side of each dot; the entrance
+  tween slides the after-dot from a to b. `bignum` takes
   `value` (the number, drives the count-up) plus optional `d` (display text, e.g.
   `"$5.65M"`) and `suffix`. The **legacy single `chart:{title,rows,note}` field
   still renders** (as bars, ahead of `charts[]`); opening that chapter in the
@@ -59,7 +71,10 @@ To start a new story:
 
 Every field above is editable in the side panel — **including adding charts and CTAs
 to chapters that never had one** (both ＋ add lists are always present) and editing
-every `charts[]` type. ✚ adds chapters, 🗑 deletes, ↑/↓ reorder (pin/line chapter
+every `charts[]` type (switching a chart's type converts its rows so nothing renders
+broken — e.g. bar → dumbbell seeds each bar's value as the after value). The **Cover
+page** panel also holds the basemap style toggle (hybrid aerial ⇄ simpler base, the
+`gate.basemapStyle` field). ✚ adds chapters, 🗑 deletes, ↑/↓ reorder (pin/line chapter
 indices remap automatically). 💾 Save rewrites `story-data.js` (File System Access
 API, download fallback), guarded so an empty story is never written.
 

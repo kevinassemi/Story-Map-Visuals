@@ -56,9 +56,28 @@ title, lede, paras, sources, align, accent`). A v1 single-story file (no
 `stories` wrapper) still loads — the engine wraps it as `{start:'main',
 stories:{main:…}}`. Keep a `story-data.backup.js` beside the data file; the
 engine fails soft (console message + notice, not a white screen) if the data file
-is missing or empty. This reference has no visual editor — the `#edit` panel is
-the 2D engine's feature and its 3D counterpart ("where the camera flies") is a
-step-2 platform task.
+is missing or empty.
+
+## Editing — "where the camera flies" (`#edit`)
+
+Open `index.html#edit`. The editor covers **camera geometry only**: for the
+station you are parked at it exposes `station` x/y/z, the camera offset
+dx/dy/dz (with dz doubling as a zoom slider) and an optional `aim` override.
+Every change flies the camera live — station meshes and both CatmullRom curves
+derive from the same numbers, so the scene is rebuilt and the view updates as
+you type. Scroll to another station and the panel follows you; the bar's
+dropdown switches story (branch/portal targets are edited the same way).
+
+Persistence matches the 2D engine's contract: edits autosave as a **draft** in
+namespaced `localStorage` (read only in `#edit`, so visitors never see drafts,
+and a draft with no chapters is ignored rather than bricking the boot),
+**💾 Save** rewrites `story-data.js` through the File System Access API with a
+download fallback, and both Save and Download refuse an **empty payload** so a
+broken page can never blank the data file. An optional `gate.editPass` on the
+start story is a plain-text courtesy lock, **not security**.
+
+Text, media, chart and structural editing deliberately stay out of scope here —
+that is the 2D engine's panel (`../engine/`).
 
 ## Accessibility and device tiering
 

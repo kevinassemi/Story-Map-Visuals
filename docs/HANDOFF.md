@@ -52,12 +52,39 @@ read this first; chat context does NOT transfer.
    - `docs/story-schema.md` — the unified v3 story-as-data spec + 16 divergences.
    - Findings 1–12 fixed in `stories/hormuz-pipelines/` (CH2 camera re-verified
      in-browser: 25.8px clearance).
-   **Remaining step-2 work**: migrate both stories onto story-kit (adoption doc has
-   recipes; carry finding-1/2 fixes into the kit's own upd()), unified v3 engine per
-   story-schema.md (incl. diffing v2 shapes against the live recharge STORY_DATA —
-   deployed shape wins), map-side numbers editing + JSON export, basemap
-   hybrid⇄simpler switch, dumbbell chart type, YouTube for story-map,
-   `portal.object` name-lookup + a 3D "where the camera flies" editor.
+   **Slice 2 (2026-07-20)** — a second 5-agent workflow was launched but **all five
+   agents died mid-run on the monthly spend limit**, leaving partial work in the
+   tree. It was triaged by hand: the half-done water-abundance migration was
+   reverted (it only added kit imports without removing the story-local
+   components, so the story no longer parsed), and everything else was finished
+   and verified in-browser before commit:
+   - **hormuz migrated onto story-kit** — 247 lines of duplicated machinery gone;
+     findings 1/2/3/4/11 re-verified live through the kit path (corrupt settings
+     load clean, duration recompute keeps the playhead in range, CH2 clearance
+     still 25.8px, stage-unit rail, no "2:60").
+   - **scroll engine**: `dumbbell` chart type (5 chart types now, all with table
+     twins) + `gate.basemapStyle` hybrid⇄simple switch (live swap verified).
+   - **engine-3d**: `portal.object` name-lookup verified against an arbitrary
+     named object (hit target lands on it, rim affordance built, three-tier
+     fallback intact) and — **written by hand after the agent died with only CSS
+     and a false "editor exists" header comment** — the `#edit` "where the camera
+     flies" editor: station x/y/z, cam dx/dy/dz + zoom, aim override, live camera
+     preview, namespaced draft, guarded Save. Corrupt-draft boot ignored.
+   - **map-side owner editing**: `engine/edit-kit.jsx` (field overrides incl.
+     NUMBERS, soft gate, draft, JSON export/import) + `engine/media-kit.jsx`
+     (YouTube click-to-load). Both were unwired — chapter 04 of `stories/d3-demo`
+     was written by hand to exercise them; the number edit, live re-render,
+     export round-trip, story-mismatch refusal, empty-payload guard and
+     0-iframes-until-click were all verified.
+   - **docs/story-schema.md** ground-truthed against the LIVE recharge data
+     (39 cells now marked "verified against live"); spin-unit divergence decided
+     (chapter-index units) and aligned across schema, SKILL.md and engine.
+
+   **Remaining step-2 work**: migrate **water-abundance** onto story-kit (recipe in
+   docs/story-kit-adoption.md — hormuz is the worked example); build the unified v3
+   engine per story-schema.md (multi-story container, chapter `detail`, story
+   `camTrack`); adopt edit-kit in the two real stories; dumbbell + basemap switch
+   for the map mode; and a v3 3D editor covering content, not just camera.
 
 ## Code-review findings (15, verified CONFIRMED — status 2026-07-20: 1–12 FIXED in
 ## hormuz; 13 extracted (adoption pending); 14 specced (story-schema.md); 15 landed

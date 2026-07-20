@@ -6,6 +6,7 @@
 //
 // Script layers, in load order: React → d3 (config "d3": true only) →
 // engine/animations.jsx → engine/story-kit.jsx (when present) →
+// engine/edit-kit.jsx (when present) → engine/media-kit.jsx (when present) →
 // engine/d3-charts.jsx (d3 stories only) → stories/<story>/story.jsx.
 // assets/basemap.jpg is optional (synthetic-backdrop stories build without it).
 //
@@ -55,6 +56,12 @@ const engine = trans(path.join(ROOT, 'engine', 'animations.jsx'));
 // config.json opts in with "d3": true (keeps non-chart stories lean).
 const kitPath = path.join(ROOT, 'engine', 'story-kit.jsx');
 const kit = fs.existsSync(kitPath) ? trans(kitPath) : '';
+// edit-kit (owner content editing + JSON export) and media-kit (click-to-load
+// exhibits) bundle whenever they exist, same rule as the story kit.
+const editKitPath = path.join(ROOT, 'engine', 'edit-kit.jsx');
+const editKit = fs.existsSync(editKitPath) ? trans(editKitPath) : '';
+const mediaKitPath = path.join(ROOT, 'engine', 'media-kit.jsx');
+const mediaKit = fs.existsSync(mediaKitPath) ? trans(mediaKitPath) : '';
 const wantD3 = !!cfg.d3;
 const d3lib = wantD3 ? fs.readFileSync(path.join(NM, 'd3/dist/d3.min.js'), 'utf8') : '';
 const d3ChartsPath = path.join(ROOT, 'engine', 'd3-charts.jsx');
@@ -160,6 +167,8 @@ ${extraGlobals}
 ${wantD3 ? `<script>${d3lib}</script>` : ''}
 <script>;(function(){\n${engine}\n})();</script>
 ${kit ? `<script>;(function(){\n${kit}\n})();</script>` : ''}
+${editKit ? `<script>;(function(){\n${editKit}\n})();</script>` : ''}
+${mediaKit ? `<script>;(function(){\n${mediaKit}\n})();</script>` : ''}
 ${d3Charts ? `<script>;(function(){\n${d3Charts}\n})();</script>` : ''}
 <script>;(function(){\n${storyCode}\n})();</script>
 <script>${MOUNT}</script>

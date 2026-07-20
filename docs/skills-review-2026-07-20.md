@@ -49,15 +49,15 @@ Fixes marked ✅ were applied directly to the docs in this same session.
 | Requirement | Docs | Engines today *(updated after the 2026-07-20 step-2 slice)* |
 | --- | --- | --- |
 | Two modes + mode picker | ✅ both SKILL.mds | n/a |
-| Hybrid-aerial default + simpler-base switch | ✅ basemap.md | switch: ✗ (step 2) |
-| Edit text AND numbers | ✅ contract | scroll ✅ / map ✗ (story-kit landed; stories not yet migrated) |
-| Camera/timing editing (Director) | ✅ | map ✅ (hormuz + story-kit) / scroll ✅ (cam picker) |
-| Persist in-browser AND export JSON | ✅ | scroll ✅ / map ✗ (step 2, schema §6) |
-| Declarative charts: bars, dumbbell, line, donut, KPI | ✅ chart-honesty | v1 engine: bar/line/donut/bignum + KPI ✅; dumbbell ✗ (schema specced) |
+| Hybrid-aerial default + simpler-base switch | ✅ basemap.md | ✅ scroll engine (`gate.basemapStyle`, Cover toggle, live swap verified) |
+| Edit text AND numbers | ✅ contract | scroll ✅ / map ✅ (engine/edit-kit.jsx — KPI number edit verified live in d3-demo) |
+| Camera/timing editing (Director) | ✅ | map ✅ (story-kit; hormuz migrated onto it) / scroll ✅ (cam picker) / 3D ✅ (engine-3d `#edit`) |
+| Persist in-browser AND export JSON | ✅ | scroll ✅ / map ✅ (edit-kit draft + `{storyKey, overrides}` export; round-trip, story-mismatch refusal and empty-guard verified) |
+| Declarative charts: bars, dumbbell, line, donut, KPI | ✅ chart-honesty | ✅ scroll engine: bar/line/**dumbbell**/donut/bignum + KPI, each with a table twin |
 | d3 charts on story clock | ✅ rule 7 | ✅ engine/d3-charts.jsx + stories/d3-demo |
 | Photo galleries | ✅ media-exhibits | ✅ both lineages (v1 gallery kind; v2 ‹ › cycling) |
 | Local video | ✅ | ✅ |
-| YouTube click-to-load | ✅ | scroll ✅ / map ✗ |
+| YouTube click-to-load | ✅ | ✅ scroll (engine kind) + map (engine/media-kit.jsx — 0 iframes pre-click, nocookie embed on click, both verified) |
 | Backdrop modes 2–4 (video-scrub, live 3D, depth-scroll) | ✅ (this session) | video-scrub ✅ live (recharge); live-3D ✅ predecessor; depth-scroll ✅ reference/engine-3d |
 | Scroll-spin objects, portals | ✅ (this session) | ✅ reference/engine-3d (spin unwind + click portal verified) |
 | Multi-story + branching timelines | ✅ (this session) | ✅ reference/engine-3d (exact-return verified); unified container specced in story-schema.md |
