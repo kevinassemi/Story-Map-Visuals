@@ -6,7 +6,7 @@
 #   .\tools\sync-skills.ps1 -Mode push            # local -> repo    (import/contribute)
 #   ... -DryRun                                   # show what would copy, copy nothing
 #
-# push only touches the git WORKING TREE — review with `git diff` and commit yourself.
+# push only touches the git WORKING TREE - review with `git diff` and commit yourself.
 
 param(
   [Parameter(Mandatory = $true)][ValidateSet('pull', 'push', 'status')] [string]$Mode,
@@ -21,7 +21,7 @@ if (-not (Test-Path $repoSkills)) { Write-Error "Not a Story-Map-Visuals clone: 
 New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
 
 function Invoke-Robo([string]$From, [string]$To, [switch]$ListOnly) {
-  if (-not (Test-Path $From)) { Write-Host "  (skip — source missing: $From)"; return }
+  if (-not (Test-Path $From)) { Write-Host "  (skip - source missing: $From)"; return }
   $flags = @('/MIR', '/NJH', '/NJS', '/NP', '/NDL', '/XD', '.git', 'node_modules')
   if ($ListOnly) { $flags += '/L' }
   robocopy $From $To @flags | Where-Object { $_.Trim() } | ForEach-Object { Write-Host "  $_" }

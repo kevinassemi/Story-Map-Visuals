@@ -53,7 +53,7 @@ curl -G "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapS
   --data-urlencode "imageSR=4326" \
   --data-urlencode "format=jpg" \
   --data-urlencode "f=image" \
-  -o stories/<name>/assets/basemap.jpg
+  -o basemap.jpg   # story-map: stories/<name>/assets/basemap.jpg; story-scroll: alongside index.html
 ```
 
 Work out your bbox algebraically from your projection constants *before* fetching — don't
@@ -70,21 +70,31 @@ the *same* `x = (lon - LON_MIN) * SX` / `y = (LAT_MAX - lat) * SY` projection, a
 points (keep a vertex only if it's some minimum pixel distance from the last kept one) to a
 manageable count for a stylized SVG path. This gives an outline that's accurate, not hand-traced.
 
-## Optional: a true "hybrid" look
+## Default: start hybrid aerial (agreed platform rule)
 
-Esri also serves a transparent reference layer with real place-name labels, roads, and
-boundaries, meant to be composited over `World_Imagery` for a Google-Maps-"Hybrid" style look:
+**New stories start with a hybrid aerial basemap** — real satellite/aerial imagery
+composited with a labeled reference layer — per `docs/platform-requirements.md`. Esri
+serves a transparent reference layer with real place-name labels, roads, and boundaries,
+meant to be composited over `World_Imagery` for exactly this Google-Maps-"Hybrid" look:
 
 ```
 https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/export
   ?bbox=...&bboxSR=4326&size=...&imageSR=4326&format=png32&transparent=true&f=image
 ```
 
-Same bbox/size as your imagery fetch. Use this if you want Esri's own labels baked into the
-basemap texture — but if your story already draws its own city labels and callouts (as most
-will, styled to match the dashboard), skip this: two label systems in different fonts/sizes
-tends to read as cluttered rather than "hybrid." Plain `World_Imagery` plus your own vector
-overlay is the more common and cleaner choice.
+Same bbox/size as your imagery fetch, composited over it (or kept as a separate toggleable
+layer — preferable, see below).
+
+Two qualifiers to the default:
+
+- **Edit mode must be able to switch to a simpler base** (e.g. the clean vector political
+  style used by `stories/hormuz-pipelines`) after creation. Fetching imagery + labels as
+  *separate* images (or keeping a vector-style alternative) is what makes that switch
+  cheap — prefer that over baking labels into one texture.
+- **Label clutter is a real failure mode.** If the story draws its own dense city labels
+  and callouts styled to match its dashboards, two label systems in different fonts reads
+  as clutter, not "hybrid." In that case drop the Esri label layer and say so — a recorded
+  deviation from the default, not a silent one.
 
 ## What NOT to do
 

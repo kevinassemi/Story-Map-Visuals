@@ -23,14 +23,37 @@ Read `reference/data-model.md` (the engine API + story structure) and
 `reference/chart-recipes.md` (data-viz patterns) **before writing `story.jsx`**. The
 example at `stories/water-abundance/` is the canonical, working template — copy it and adapt.
 
+Rules shared with the scroll mode live in `../story-common/reference/` — basemap sourcing
+(`basemap.md`, incl. the **hybrid-aerial default**), chart honesty (`chart-honesty.md`),
+the owner editing contract (`editing-contract.md`), media exhibits (`media-exhibits.md`),
+data integrity (`data-integrity.md`), and hosting (`deploy.md`). This file keeps only what
+is flyover-specific; when you add a new rule, decide deliberately whether it's common or
+mode-specific and put it there (see `SKILLS.md` at the repo root).
+
+## 0. Which mode? (offer the choice when ambiguous)
+
+This platform has two story modes. If the request doesn't clearly pick one, ask — one
+question, two options — before building anything:
+
+- **story-map** (this skill) — an autoplay cinematic **flyover**: a timeline player with
+  narration/music support that tours the chapters itself (the viewer can seek via the
+  rail, but the story drives the pace).
+- **story-scroll** — a **scroll-paced website**: the reader's scroll drives the camera and
+  reveals, and the owner maintains content through a built-in `#edit` visual editor.
+
+Rough tie-breakers: "video-like / plays itself / narrated tour" → story-map;
+"website / reader controls the pace / I'll edit it myself later" → story-scroll.
+
 ## 1. Gather the brief (ask only what's missing)
 
 Pin down, in one short exchange — skip any question the user has already answered:
 
 - **Subject & audience** — what story, for whom, and the single takeaway.
 - **The map** — what geography/space. The basemap must be **real, georeferenced imagery** —
-  never an AI-generated or stylized image. `reference/basemap.md` has a free, no-API-key way
-  to fetch exact-bbox satellite imagery that lines up pixel-for-pixel with your vector overlays.
+  never an AI-generated or stylized image. Default to the **hybrid aerial** look (imagery +
+  labeled reference layer) unless the story draws its own dense labels;
+  `../story-common/reference/basemap.md` has the free, no-API-key exact-bbox fetch recipe
+  that lines up pixel-for-pixel with your vector overlays.
 - **Stops / chapters** — the ordered places or beats the camera visits (5–12 works well). Each
   stop has a location on the map and a point to make.
 - **The data** — the specific metrics/numbers per chapter, and what charts/diagrams should
@@ -97,17 +120,19 @@ Keep the animation vocabulary: fade/scale sprites in with `Easing.easeOutCubic(c
 
 ## 4. Charts & data viz
 
-Build charts as **inline SVG** (crisp, self-contained, animatable) following
-`reference/chart-recipes.md`. Honor the data-viz rules there: a small validated palette,
-direct value labels, a hidden `<table>` twin for accessibility, ordinal ramps for magnitude,
-and **present ranges honestly** (count-up the low bound, keep the high bound as static text;
-never fabricate a midpoint). KPI count-ups run on first view via `requestAnimationFrame`.
+Build charts as **inline SVG** (crisp, self-contained, animatable) following the patterns
+in `reference/chart-recipes.md`, honoring the shared honesty/legibility rules in
+`../story-common/reference/chart-honesty.md`: a small validated palette, direct value
+labels, a hidden `<table>` twin for accessibility, ordinal ramps for magnitude, ranges
+presented honestly (count-up the low bound, high bound as static text; never a fabricated
+midpoint), and all animation on the story clock. KPI count-ups run on first view via
+`requestAnimationFrame`.
 
 ## 5. Assets
 
-- `assets/basemap.jpg` — **real, georeferenced imagery only** (see `reference/basemap.md` for a
-  free, no-API-key way to fetch exact-bbox satellite imagery). Any resolution; it streams
-  separately in the multi-file build.
+- `assets/basemap.jpg` — **real, georeferenced imagery only** (see
+  `../story-common/reference/basemap.md` for the exact-bbox fetch recipe and the
+  hybrid-aerial default). Any resolution; it streams separately in the multi-file build.
 - `assets/audio/narration-<id>.mp3` — optional, one per chapter id in `NARRATION`. Preview
   voices with the user before generating (`reference/optional-features.md`); encode to mono
   ~64 kbps MP3. Ids: letters/digits/underscore only, no hyphens.
@@ -125,7 +150,7 @@ npm run serve                   # preview at http://localhost:8080/<name>.html
 Then **verify** before shipping: open it, confirm no console errors, that "Begin with sound"
 starts narration, charts render, the camera flies between chapters, and it works at a phone
 viewport (portrait shows the rotate hint; controls are big). Deploy the `dist/<name>/` folder
-or the single `.html` to any static host (see `reference/deploy.md`).
+or the single `.html` to any static host (see `../story-common/reference/deploy.md`).
 
 ## Guardrails
 
@@ -133,7 +158,8 @@ or the single `.html` to any static host (see `reference/deploy.md`).
   satellite/aerial imagery (or a real scan/photo the user supplies) and fetch it at the *exact*
   bounding box your projection formula uses, so vector overlays (outlines, pins, routes) align
   pixel-for-pixel with real terrain. An AI-generated "map-like" image has no coordinate reality
-  behind it, so overlays won't line up with it and it will read as fake. See `reference/basemap.md`.
+  behind it, so overlays won't line up with it and it will read as fake. See
+  `../story-common/reference/basemap.md`.
 - **No AI music for standalone use, by default** — before using any music-generation tool,
   check whether it's restricted to a different pipeline (e.g. "game generation only"); several
   are. When in doubt, default to the procedural Web Audio approach in
@@ -145,8 +171,11 @@ or the single `.html` to any static host (see `reference/deploy.md`).
 - **Voice: preview before you generate** — never generate a full narration set on a voice you
   haven't confirmed with the user. Sampling existing preset previews is free; regenerating nine
   chapters of narration in the wrong voice is not. See `reference/optional-features.md`.
-- **Data integrity** — use the source's real numbers; ranges stay ranges; label any editorial index as such. Never invent precise figures.
+- **Data integrity** — use the source's real numbers; ranges stay ranges; label any editorial
+  index as such; never invent precise figures. Full shared rules (verbatim quotes, on-panel
+  citations, uncorroborated-claim labeling): `../story-common/reference/data-integrity.md`.
 - **Accessibility & contrast** — every chart gets direct labels + a table twin; respect `prefers-reduced-motion`.
 - **Mobile first-tap** — browsers block audio until one user gesture; that's what the start screen is. Don't promise "auto sound" without a tap.
-- **Self-contained** — no external network calls at runtime; inline or co-locate every asset so the page works offline and on strict hosts.
+- **Self-contained** — no external network calls at runtime; inline or co-locate every asset so
+  the page works offline and on strict hosts (`../story-common/reference/deploy.md`).
 - **Reuse the engine** — don't fork `engine/animations.jsx` per story; it's generic. Put everything story-specific in `stories/<name>/`.

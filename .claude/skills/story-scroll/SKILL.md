@@ -11,10 +11,34 @@ info cards carrying narrative, KPI tiles, timelines, charts, media exhibits, and
 citations — plus a **built-in visual editor** so the owner edits everything (text,
 photos, video, links, order, map targets, cover page) with zero code.
 
-**Canonical working reference:** the reference implementation bundled with this skill
-— a complete, production-quality story site. **Copy it and adapt** rather than
-rebuilding from scratch. `index.html` is the engine (~1,300 lines, zero deps, works
-from file://); `story-data.js` is all content; `media/` holds exhibits.
+Rules shared with the flyover mode live in `../story-common/reference/` — basemap
+sourcing (`basemap.md`, incl. the **hybrid-aerial default**), chart honesty
+(`chart-honesty.md`), the owner editing contract (`editing-contract.md`), media exhibits
+(`media-exhibits.md`), data integrity (`data-integrity.md`), and hosting (`deploy.md`).
+This file keeps only what is scroll-specific; when you add a new rule, decide
+deliberately whether it's common or mode-specific and put it there (see `SKILLS.md` at
+the repo root).
+
+## Which mode? (offer the choice when ambiguous)
+
+This platform has two story modes. If the request doesn't clearly pick one, ask — one
+question, two options — before building anything:
+
+- **story-scroll** (this skill) — a **scroll-paced website**: the reader's scroll drives
+  the camera and reveals, and the owner maintains content through the built-in `#edit`
+  visual editor.
+- **story-map** — an autoplay cinematic **flyover**: a timeline player with
+  narration/music support that tours the chapters itself (the viewer can seek via the
+  rail, but the story drives the pace).
+
+Rough tie-breakers: "website / reader controls the pace / I'll edit it myself later" →
+story-scroll; "video-like / plays itself / narrated tour" → story-map.
+
+**Canonical working reference:** the engine vendored at `reference/engine/` in this
+skill — a complete, production-quality story site with dummy template content. **Copy it
+and adapt** rather than rebuilding from scratch. `index.html` is the engine (~1,300
+lines, zero deps, works from file://); `story-data.js` is all content (replace the dummy
+chapters); `media/` holds exhibits.
 
 ## Architecture (from the reference implementation)
 
@@ -34,22 +58,29 @@ from file://); `story-data.js` is all content; `media/` holds exhibits.
    frame (`cur += (target-cur)*0.09`), **cover-clamped** so the backdrop never shows
    edges (`s = max(s, vw/W, vh/H)`, translation clamped). Apply once synchronously at
    boot + a scroll-event fallback guarded by a rafAlive flag (environments without rAF).
-4. **Real basemaps only** (when the backdrop is geography). Esri World_Imagery export
-   at the EXACT bbox your linear lon/lat→px projection assumes — see
-   `~/.claude/skills/story-map/reference/basemap.md` for the fetch recipe. Never
-   AI-generate a map.
+4. **Real basemaps only** (when the backdrop is geography), **hybrid aerial by
+   default**: Esri World_Imagery export at the EXACT bbox your linear lon/lat→px
+   projection assumes — fetch recipe + the hybrid/simpler-base rule in
+   `../story-common/reference/basemap.md`. Never AI-generate a map.
 5. **Media exhibits with graceful fallback.** Kinds: `image`, `video`, `audio`,
    `ba` (before/after clip-path slider), `chat` (typed message bubbles). A missing
    file renders a labeled dashed "EVIDENCE SLOT" placeholder naming the expected
-   path — the site never looks broken.
+   path — the site never looks broken. Shared kinds list, file prep, and
+   consent/size cautions: `../story-common/reference/media-exhibits.md`.
 6. **Charts are data, not markup.** `chart: {title, rows:[{l,v,d,c}], note}` rendered
    to inline SVG horizontal bars with direct value labels + a hidden `<table>` twin
-   toggle for accessibility. Ranges stay ranges; never fabricate midpoints.
+   toggle for accessibility. Ranges stay ranges; never fabricate midpoints. Full
+   shared rules: `../story-common/reference/chart-honesty.md`.
 7. **Data integrity for serious/legal content.** Verbatim quotes over paraphrase;
    cite a source chip on every panel; label uncorroborated claims in the copy itself
-   ("per X's account, not yet independently corroborated").
+   ("per X's account, not yet independently corroborated"). Full shared rules:
+   `../story-common/reference/data-integrity.md`.
 
 ## The visual editor (#edit) — what makes this skill different
+
+The owner-editing *contract* (what must be editable, gating, draft→publish, the
+empty-payload guard) is shared across modes: `../story-common/reference/editing-contract.md`.
+This section is the scroll-mode implementation of it.
 
 Owner opens `index.html#edit` (or clicks the floating ✏️ pencil, which renders only on
 file:// / localhost — auto-hidden on public deploys). Implement ALL of:
@@ -181,7 +212,8 @@ execute every section in it; the coherence itself reads as production value.
 
 ## Build checklist
 
-1. Copy the reference folder; rename; clear `media/`; reset `story-data.js` chapters.
+1. Copy `reference/engine/`; rename; create an empty `media/`; replace the dummy
+   `story-data.js` chapters with the real story.
 2. Fetch the real basemap at the exact projection bbox (or stand up the 3D scene).
 3. Draft chapters from the user's material — real numbers, cited sources, verbatim
    quotes; mark unverified claims as such in the copy.
@@ -195,7 +227,8 @@ execute every section in it; the coherence itself reads as production value.
    results into `document.title`) verifies when no interactive browser is available.
 6. Deliver with a README covering: how to view, how to edit (#edit), backup/restore,
    and any publication cautions (legal review for sensitive exhibits; large media
-   vs. host file-size limits — e.g., Cloudflare Pages 25MB/file).
+   vs. host file-size limits — e.g., Cloudflare Pages 25MB/file). Hosting options +
+   ship-verification: `../story-common/reference/deploy.md`.
 
 ## Gotchas learned in production
 

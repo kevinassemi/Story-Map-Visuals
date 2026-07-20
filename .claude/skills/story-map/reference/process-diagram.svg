@@ -152,5 +152,5 @@
 </g>
 <text x="494" y="1010" dominant-baseline="central" class="t-label" font-size="12.5">optional — ask before building</text>
 
-<text x="480" y="1060" text-anchor="middle" class="t-footer" font-size="12.5">Full guide: SKILL.md · reference/basemap.md · reference/optional-features.md · reference/data-model.md · reference/chart-recipes.md</text>
+<text x="480" y="1060" text-anchor="middle" class="t-footer" font-size="12.5">Full guide: SKILL.md · ../story-common/reference/ (basemap, charts, editing, media, deploy) · reference/optional-features.md · reference/data-model.md · reference/chart-recipes.md</text>
 </svg>

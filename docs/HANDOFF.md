@@ -16,26 +16,21 @@ read this first; chat context does NOT transfer.
 - **Docs**: `docs/platform-requirements.md` = agreed product decisions (dual-mode
   create flow, hybrid-aerial default basemap with edit-mode switch to simpler base,
   content editing incl. numbers, d3 animated charts, photo galleries, video/YouTube).
-- **Branch state at handoff**: clean rebuilt history on `claude/story-platform-clean`
-  (based on sanitized main). PR #1's old branch `claude/oil-pipeline-story-map-f03j6l`
-  is conflict-dirty and still contains the pre-sanitization SKILL.md in its history —
-  it must be overwritten by:
-  `git push --force-with-lease origin origin/claude/story-platform-clean:claude/oil-pipeline-story-map-f03j6l`
-  then merge PR #1 and delete stale branches.
+- **Branch state**: PR #1 merged into `main` (04c5127); stale branches
+  `claude/oil-pipeline-story-map-f03j6l` and `claude/story-platform-clean` deleted
+  from origin (2026-07-20, local session).
 
 ## Open work, in agreed order
 
-1. **Finish skills unification** (started, not done):
-   - Extract shared rules into `.claude/skills/story-common/` (basemap sourcing +
-     hybrid-aerial-default rule, chart honesty, editing contract, media exhibits,
-     data integrity, deploy). Point both SKILL.md files at `../story-common/…`.
-   - Add the **mode picker** rule to both skills: when a request is ambiguous,
-     offer "story-map (autoplay flyover) or story-scroll (scroll-paced site)?"
-   - **Vendor the scroll engine**: story-scroll/SKILL.md claims a bundled reference
-     implementation, but no engine files are in the repo yet. On the PC, copy
-     `index.html` (and a genericized, dummy-content `story-data.js` template) from the
-     local Farid Story Site folder into `.claude/skills/story-scroll/reference/engine/`,
-     strip ALL personal content/media first (repo is public), commit.
+1. ~~**Finish skills unification**~~ **DONE 2026-07-20 (local session)**:
+   `.claude/skills/story-common/reference/` now holds the shared rules (basemap +
+   hybrid-aerial default, chart-honesty, editing-contract, media-exhibits,
+   data-integrity, deploy); both SKILL.md files point at it and carry the mode-picker
+   rule; the scroll engine is vendored at `.claude/skills/story-scroll/reference/engine/`
+   (sanitized `index.html` + dummy-content `story-data.js` template, SF-Bay demo
+   geography, verified in-browser: gate, camera math, editor round-trip, empty-save
+   guard). `tools/sync-skills.ps1` fixed for Windows PowerShell 5.1 (was killed by a
+   UTF-8/em-dash mojibake parse error).
 2. **Structured review** of the unified skills (contradictions between modes,
    doc-vs-engine drift, coverage vs platform-requirements.md).
 3. **Platform build ("step 2")**: engine story-kit extraction + story-as-data schema

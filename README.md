@@ -59,7 +59,7 @@ The skill (`.claude/skills/story-map/SKILL.md`) guides the whole flow — see th
 or in full at `.claude/skills/story-map/reference/process-diagram.svg`: gather the brief (including
 whether you want charts/diagrams, interactivity, a spreadsheet ingested, a narrative source cited
 per card, voiceover, music, or an admin edit mode) → scaffold `stories/<name>/` → source a
-**real** basemap (never AI-generated, see `reference/basemap.md`) → author chapters and charts
+**real** basemap (never AI-generated, see `.claude/skills/story-common/reference/basemap.md`) → author chapters and charts
 against the engine → build, preview, deploy.
 
 Prefer to do it by hand? Copy `stories/water-abundance/` to `stories/<name>/`, edit `config.json`, replace `assets/basemap.jpg` (and `assets/audio/*.mp3` if you want voiceover), and rewrite `story.jsx`. The engine API and story structure are documented in **`.claude/skills/story-map/reference/data-model.md`**, chart patterns in **`reference/chart-recipes.md`**, real-basemap sourcing in **`reference/basemap.md`**, and optional add-ons (voiceover preview workflow, music, admin edit mode, source-linked cards, spreadsheet ingestion, interactivity) in **`reference/optional-features.md`**.
@@ -68,7 +68,7 @@ Prefer to do it by hand? Copy `stories/water-abundance/` to `stories/<name>/`, e
 
 ## Deploy
 
-The output is static — host it on **Cloudflare Pages, GitHub Pages, Netlify, S3**, or any static server. For Cloudflare Pages: dashboard → Workers & Pages → Create → Pages → Upload assets → drop the `dist/<story>/` folder (or the single `.html`) → Deploy. Full notes (incl. iPhone "Add to Home Screen" for true fullscreen) in `reference/deploy.md`.
+The output is static — host it on **Cloudflare Pages, GitHub Pages, Netlify, S3**, or any static server. For Cloudflare Pages: dashboard → Workers & Pages → Create → Pages → Upload assets → drop the `dist/<story>/` folder (or the single `.html`) → Deploy. Full notes (incl. iPhone "Add to Home Screen" for true fullscreen) in `.claude/skills/story-common/reference/deploy.md`.
 
 ---
 

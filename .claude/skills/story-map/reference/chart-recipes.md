@@ -1,25 +1,12 @@
-# Chart & data-viz recipes
+# Chart & data-viz recipes (story-map patterns)
 
 Build charts as **inline SVG** inside your dashboards — crisp at any Stage scale, self-contained,
-and easy to animate with the sprite clock. A few load-bearing rules, then patterns.
+and easy to animate with the sprite clock.
 
-## Rules (keep the visuals honest and legible)
-
-1. **Small, fixed palette.** Pick ~3 categorical hues for series identity and use them in a fixed
-   order; use a **de-emphasis gray** for "the rest" rather than inventing a 4th hue. For a single
-   ordinal dimension (magnitude/tiers), use **one hue light→dark**, not the categorical set.
-   Reserve one saturated "alert" color for a genuine crisis state only.
-2. **Contrast relief is mandatory.** Any fill that is low-contrast on the background must carry a
-   relief channel: **direct value labels on the marks**, a **2px gap** between adjacent fills, and
-   a **hidden `<table>` twin** (toggled by a small "Table" button) for accessibility.
-3. **Ranges stay ranges.** If the source gives a range, **count-up the low bound** and keep the
-   high bound as static text ("$500M–**$1B**"). Use range/dumbbell bars — never a fabricated
-   midpoint. Only label something a point value if the source is truly numeric; otherwise mark it
-   an explicit "editorial index".
-4. **Numbers in mono.** Render metric values in a monospace face (JetBrains Mono is bundled) for
-   stable digit width during count-ups. Use `font-variant-numeric: tabular-nums`.
-5. **Respect reduced motion.** Gate count-ups/flow on `prefers-reduced-motion`; render final state
-   immediately when set.
+**The honesty/legibility rules live in `../../story-common/reference/chart-honesty.md`** —
+palette, contrast relief + table twins, ranges-stay-ranges, mono numbers
+(JetBrains Mono is bundled in this repo), reduced motion, story-clock animation. Read them
+first; everything below is flyover-mode patterns that must follow them.
 
 ## Count-up KPI tile
 
