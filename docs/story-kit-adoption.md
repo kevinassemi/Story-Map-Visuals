@@ -119,6 +119,20 @@ first load by the finding-1 hardening.
 
 ## Migrating `stories/water-abundance/story.jsx`
 
+> **Status 2026-07-20: steps 1–4 and 7 are DONE** (−182 lines). The story now
+> renders the kit's `ChapterRail`, `ScreenLabel`, `Narrator`, `StartControl` and
+> `TransitCaption`, themed to the water palette through local aliases
+> (`KitChapterRail`, … + a `TH = makeTheme({…})`) so call sites and colours are
+> unchanged. Verified in-browser: 9 rail chapters, screen label tracks chapters
+> ("t=31s · CH 02 Folsom South"), `__wsRestart`/`__wsUnlock` registered, the
+> narration audio portal mounts, zero console errors.
+>
+> **Steps 5 and 6 (Count/Stat and Dash) are deliberately still pending** — Dash
+> carries this story's admin-override text and "Plan detail →" buttons, so it
+> moves with the step-2 editing contract (edit-kit) rather than ahead of it.
+> Step 8 (Director) likewise stays deferred: water's timeline is hand-authored,
+> and dwell/travel sliders only mean something once it is chapter-derived.
+
 Water has a hand-authored camera and timeline (no Director), so it adopts the
 chrome + card primitives only:
 

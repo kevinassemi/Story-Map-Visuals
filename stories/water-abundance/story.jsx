@@ -14,6 +14,22 @@ const INK = '#e8f1f8', CY = '#4fd8ff', CY2 = '#9be9ff', GRN = '#5ce0a4',
       AMB = '#f2b04a', RED = '#ef6e5a',
       CARD = 'rgba(6,15,26,0.88)', BRD = 'rgba(110,200,255,0.28)';
 
+// ── Shared chrome from the kit (engine/story-kit.jsx) ───────────────────────
+// Chrome + caption only, per docs/story-kit-adoption.md's water recipe: this
+// story keeps its hand-authored CAM_* camera and timeline, so it does NOT take
+// the Director (that is the recipe's deliberate step 8). Local aliases inject
+// the water palette so the kit renders in this story's colours unchanged.
+const {
+  makeTheme,
+  ChapterRail: KitChapterRail, ScreenLabel: KitScreenLabel, StartControl,
+  Narrator: KitNarrator, TransitCaption: KitTransitCaption,
+} = window.StoryKit;
+const TH = makeTheme({
+  F, MO, INK, ACCENT: CY, GOOD: GRN, WARN: AMB, BAD: RED, CARD, BRD,
+  SUB: 'rgba(232,241,248,0.72)', DIM: 'rgba(232,241,248,0.5)', CHIP_INK: '#04121d',
+});
+const TransitCaption = (p) => <KitTransitCaption theme={TH} {...p}/>;
+
 // Sites (world coords)
 const SITE = {
   yuba:    { x: 695,  y: 618,  name: 'New Bullards Bar' },
@@ -1104,19 +1120,6 @@ function Dash({ side='right', n, kicker, title, stats, chart, detailKey, descId,
   );
 }
 
-function TransitCaption({ text }) {
-  const { localTime, duration } = useSprite();
-  const enter = Easing.easeOutCubic(clamp(localTime / 0.5, 0, 1));
-  const exit = Easing.easeInCubic(clamp((localTime - (duration - 0.5)) / 0.5, 0, 1));
-  return (
-    <div style={{ position:'absolute', bottom:110, left:'50%', transform:`translateX(-50%) translateY(${(1-enter)*16}px)`,
-      opacity:enter*(1-exit), background:'rgba(5,13,23,0.82)', border:'1px solid rgba(120,200,255,0.22)', borderRadius:30,
-      padding:'12px 28px', fontFamily:F, fontSize:21, color:'rgba(232,241,248,0.92)', whiteSpace:'nowrap' }}>
-      {text}
-    </div>
-  );
-}
-
 // ── Screen-space overlay (titles, dashboards, captions) ─────────────────────
 function OverlayLayer() {
   return (
@@ -1338,192 +1341,26 @@ const NARRATION = [
   { at: 155.3, id: 'compact',   file: 'audio/narration-compact.wav' },
 ];
 
-function Narrator() {
-  const t = useTime();
-  const [on, setOn] = React.useState(() => { try { return localStorage.getItem('waterstory-narration') !== '0'; } catch (e) { return true; } });
-  const [armed, setArmed] = React.useState(false);   // audio unlocked by a user gesture
-  const last = React.useRef({ id: null, t: 0 });
-  const ctxRef = React.useRef(null);   // Web Audio context (beats the iOS silent switch)
-  const gainRef = React.useRef(null);
-  const srcRef = React.useRef(null);   // current AudioBufferSourceNode
-  const bufRef = React.useRef({});     // id -> decoded AudioBuffer (cache)
-  const htmlRef = React.useRef(null);  // fallback <audio> if Web Audio is unavailable
-  const onRef = React.useRef(on); onRef.current = on;
-
-  const ensureCtx = React.useCallback(() => {
-    if (ctxRef.current) return ctxRef.current;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    const ctx = new AC();
-    const g = ctx.createGain(); g.gain.value = 1; g.connect(ctx.destination);
-    ctxRef.current = ctx; gainRef.current = g;
-    return ctx;
-  }, []);
-  const stopSrc = React.useCallback(() => {
-    if (srcRef.current) { try { srcRef.current.onended = null; srcRef.current.stop(); } catch (e) {} try { srcRef.current.disconnect(); } catch (e) {} srcRef.current = null; }
-    if (htmlRef.current) { try { htmlRef.current.pause(); } catch (e) {} }
-  }, []);
-  const playSeg = React.useCallback((seg, offset) => {
-    const ctx = ensureCtx();
-    if (!ctx) {   // fallback path
-      if (!htmlRef.current) { htmlRef.current = new Audio(); htmlRef.current.playsInline = true; htmlRef.current.setAttribute('playsinline', ''); }
-      const a = htmlRef.current; a.src = seg.file; try { a.currentTime = Math.max(0, offset || 0); } catch (e) {}
-      const p = a.play(); if (p && p.catch) p.catch(() => {}); return;
-    }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    const wantId = seg.id;
-    const startWith = (buf) => {
-      if (onRef.current !== true || last.current.id !== wantId) return;
-      stopSrc();
-      const src = ctx.createBufferSource();
-      src.buffer = buf; src.connect(gainRef.current);
-      const off = Math.min(Math.max(0, offset || 0), Math.max(0, buf.duration - 0.05));
-      try { src.start(0, off); } catch (e) { try { src.start(0); } catch (e2) {} }
-      srcRef.current = src;
-    };
-    if (bufRef.current[wantId]) { startWith(bufRef.current[wantId]); return; }
-    fetch(seg.file).then((r) => r.arrayBuffer()).then((ab) => new Promise((res, rej) => {
-      const d = ctx.decodeAudioData(ab, res, rej);   // support promise + callback forms
-      if (d && d.then) d.then(res, rej);
-    })).then((buf) => { bufRef.current[wantId] = buf; startWith(buf); }).catch(() => {});
-  }, [ensureCtx, stopSrc]);
-
-  const armNow = React.useCallback(() => {
-    const ctx = ensureCtx();
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
-    last.current.id = null;   // force the scheduler to (re)start the current segment
-    setArmed(true);
-  }, [ensureCtx]);
-
-  // scheduler: play the segment for the current time (only once audio is armed)
-  React.useEffect(() => {
-    if (!on || !armed) return;
-    let seg = null;
-    for (let i = NARRATION.length - 1; i >= 0; i--) { if (t >= NARRATION[i].at) { seg = NARRATION[i]; break; } }
-    const jumpedBack = t < last.current.t - 1.5;
-    if (seg && (seg.id !== last.current.id || jumpedBack)) {
-      last.current = { id: seg.id, t: t };
-      playSeg(seg, t - seg.at);
-    } else {
-      last.current.t = t;
-    }
-  }, [t, on, armed, playSeg]);
-
-  // unlock audio on the first user gesture (required by every browser; Web Audio also plays through iOS silent mode)
-  React.useEffect(() => {
-    if (!on || armed) return;
-    const unlock = () => { armNow(); remove(); };
-    const remove = () => { ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => window.removeEventListener(ev, unlock, true)); };
-    ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => window.addEventListener(ev, unlock, true));
-    return remove;
-  }, [on, armed, armNow]);
-
-  // expose begin() for the start-gate splash so the first tap guarantees sound-on within the gesture
-  React.useEffect(() => {
-    window.__wsUnlock = () => { try { localStorage.setItem('waterstory-narration', '1'); } catch (e) {} setOn(true); armNow(); };
-    return () => { try { delete window.__wsUnlock; } catch (e) { window.__wsUnlock = undefined; } };
-  }, [armNow]);
-
-  React.useEffect(() => () => { stopSrc(); if (ctxRef.current) { try { ctxRef.current.close(); } catch (e) {} } }, [stopSrc]);
-
-  const toggle = () => {
-    setOn((v) => {
-      const next = !v;
-      try { localStorage.setItem('waterstory-narration', next ? '1' : '0'); } catch (e) {}
-      if (!next) { stopSrc(); }
-      else { const ctx = ensureCtx(); if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); last.current.id = null; setArmed(true); }
-      return next;
-    });
-  };
-
-  const showHint = on && !armed;
-  const speaker = (sz) => (
-    <svg width={sz} height={sz} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M11 5 6 9H2v6h4l5 4z"/>
-      {on ? <path d="M15.5 8.5a5 5 0 0 1 0 7 M19 5a9 9 0 0 1 0 14"/> : <path d="M16 9l6 6 M22 9l-6 6"/>}
-    </svg>
-  );
-  return (
-    <React.Fragment>
-      <div className="ws-incanvas-audio" style={{ position:'absolute', bottom:24, left:30, zIndex:35, display:'flex', gap:10, alignItems:'center' }}>
-        <button onClick={toggle} title={on ? 'Mute narration' : 'Unmute narration'} aria-label={on ? 'Mute narration' : 'Unmute narration'}
-          style={{ display:'flex', gap:9, alignItems:'center', fontFamily:MO, fontSize:12.5, fontWeight:700, letterSpacing:'0.08em',
-            color: on ? '#05131f' : 'rgba(232,241,248,0.75)', background: on ? CY : 'rgba(5,13,23,0.8)',
-            border: on ? 'none' : '1px solid rgba(120,200,255,0.3)', borderRadius:8, padding:'11px 15px', cursor:'pointer' }}>
-          {speaker(15)}
-          {on ? 'SOUND ON' : 'MUTED'}
-        </button>
-        {showHint && <span style={{ fontFamily:MO, fontSize:11.5, fontWeight:700, letterSpacing:'0.06em', color:'#05131f', background:CY2, borderRadius:20, padding:'8px 13px', whiteSpace:'nowrap' }}>▸ TAP FOR SOUND</span>}
-      </div>
-      {typeof ReactDOM !== 'undefined' && ReactDOM.createPortal(
-        <button className={'ws-fixed-audio' + (on ? ' on' : '')} onClick={toggle} aria-label={on ? 'Mute narration' : 'Unmute narration'}>
-          {speaker(24)}
-          <span>{on ? 'SOUND ON' : 'MUTED'}</span>
-        </button>,
-        document.body
-      )}
-    </React.Fragment>
-  );
-}
-
-// ── Chapter rail ────────────────────────────────────────────────────────────
-function ChapterRail() {
-  const { time, setTime, setPlaying } = useTimeline();
-  const cur = chapterAt(time);
-  return (
-    <div style={{ position:'absolute', bottom:18, left:'50%', transform:'translateX(-50%)', display:'flex', gap:7,
-      padding:'9px 12px', background:'rgba(5,13,23,0.85)', border:'1px solid rgba(120,200,255,0.2)', borderRadius:14, zIndex:30 }}>
-      {CH.map((c) => {
-        const active = cur && cur.key === c.key;
-        return (
-          <button key={c.key} onClick={() => { setTime(c.arrive + 0.15); setPlaying(true); }}
-            style={{ display:'flex', gap:8, alignItems:'center', padding:'8px 13px', borderRadius:9, cursor:'pointer',
-              border:`1.5px solid ${active ? CY : 'rgba(255,255,255,0.12)'}`,
-              background: active ? 'rgba(79,216,255,0.16)' : 'rgba(255,255,255,0.03)' }}>
-            <span style={{ fontFamily:MO, fontSize:13, fontWeight:700, color: active ? CY : 'rgba(232,241,248,0.5)' }}>{c.n}</span>
-            <span style={{ fontFamily:F, fontSize:15.5, fontWeight:600, color: active ? INK : 'rgba(232,241,248,0.7)', whiteSpace:'nowrap' }}>{c.short}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// Update data-screen-label with timestamp + chapter for review comments
-function ScreenLabel({ children }) {
-  const t = useTime();
-  const ch = chapterAt(t);
-  const label = `t=${Math.floor(t)}s${ch ? ' · CH ' + ch.n + ' ' + ch.short : ' · intro'}`;
-  return <div data-screen-label={label} style={{ position:'absolute', inset:0 }}>{children}</div>;
-}
-
-// Exposes window.__wsRestart so the start-gate "Begin" can jump the story to the top.
-function StartControl() {
-  const { setTime, setPlaying } = useTimeline();
-  React.useEffect(() => {
-    window.__wsRestart = () => { try { setTime(0); } catch (e) {} try { setPlaying(true); } catch (e) {} };
-    return () => { try { delete window.__wsRestart; } catch (e) { window.__wsRestart = undefined; } };
-  }, [setTime, setPlaying]);
-  return null;
-}
-
 // ── App ─────────────────────────────────────────────────────────────────────
 function WaterStoryApp(props) {
   const autoplay = !(props.autoplay === false || props.autoplay === 'false');
   const showRail = !(props.showRail === false || props.showRail === 'false');
   return (
     <Stage width={1920} height={1080} duration={DUR} background="#050d16" persistKey="waterstory" autoplay={autoplay} loop>
-      <ScreenLabel>
+      <KitScreenLabel label={(t) => {
+        const ch = chapterAt(t);
+        return `t=${Math.floor(t)}s${ch ? ' · CH ' + ch.n + ' ' + ch.short : ' · intro'}`;
+      }}>
         <AdminProvider>
           <DetailProvider>
             <WorldLayer/>
             <OverlayLayer/>
-            {showRail && <ChapterRail/>}
-            <Narrator/>
+            {showRail && <KitChapterRail chapters={CH} chapterAt={chapterAt} theme={TH}/>}
+            <KitNarrator segments={NARRATION} storageKey="waterstory-narration" theme={TH}/>
             <StartControl/>
           </DetailProvider>
         </AdminProvider>
-      </ScreenLabel>
+      </KitScreenLabel>
     </Stage>
   );
 }

@@ -80,11 +80,19 @@ read this first; chat context does NOT transfer.
      (39 cells now marked "verified against live"); spin-unit divergence decided
      (chapter-index units) and aligned across schema, SKILL.md and engine.
 
-   **Remaining step-2 work**: migrate **water-abundance** onto story-kit (recipe in
-   docs/story-kit-adoption.md — hormuz is the worked example); build the unified v3
-   engine per story-schema.md (multi-story container, chapter `detail`, story
-   `camTrack`); adopt edit-kit in the two real stories; dumbbell + basemap switch
-   for the map mode; and a v3 3D editor covering content, not just camera.
+   **water-abundance chrome migration (2026-07-20)**: adoption steps 1–4 + 7 done
+   (−182 lines; kit rail/label/narrator/start-control/caption, water-themed via
+   local aliases; verified in-browser). Steps 5–6 (Count/Stat, Dash) stay pending
+   **by design** — Dash carries the admin-override text and detail buttons, so it
+   migrates together with the editing contract, not ahead of it; step 8 (Director)
+   waits until its hand-authored timeline is chapter-derived.
+
+   **Remaining step-2 work**: finish water's Stat/Dash under edit-kit (adoption
+   steps 5–6) and adopt edit-kit in both real stories; build the unified v3 engine
+   per story-schema.md (multi-story container, chapter `detail`, story `camTrack`);
+   dumbbell + basemap switch for the map mode; a v3 3D editor covering content,
+   not just camera. NOTE: the coordinated-workflow route is unavailable until the
+   monthly spend limit resets — slice 2's five agents all died on it.
 
 ## Code-review findings (15, verified CONFIRMED — status 2026-07-20: 1–12 FIXED in
 ## hormuz; 13 extracted (adoption pending); 14 specced (story-schema.md); 15 landed
