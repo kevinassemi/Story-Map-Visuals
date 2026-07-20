@@ -128,6 +128,57 @@ covers the load.
   `prefers-reduced-motion`.
 - ❌ No loading state — a black canvas reads as broken; always progress + skeleton.
 
+## Award-tier scroll feel (studied from Lusion's Oryzo AI, July 2026)
+
+Patterns distilled from [oryzo.ai](https://oryzo.ai) (Lusion; Awwwards Site of the
+Month Apr 2026 + Developer Award) and Lusion's own engineering note
+[WebGL-Scroll-Sync](https://github.com/lusionltd/WebGL-Scroll-Sync). Adopt these
+inside this skill's zero-dep, single-file philosophy:
+
+**1. Scroll↔rAF desync is THE core problem to design around.** Native scrolling runs
+off the rAF thread; a `position:fixed` canvas that reads `window.scrollY` each frame
+drifts behind the DOM during fast scrolls (worst on mobile). Three fixes, in order of
+preference for this engine:
+- **(a) Virtual scroll — what this engine already does.** A spacer div sets page
+  height; one smoothed scroll value drives EVERYTHING (backdrop camera AND card
+  positions). The iron rule: never mix native `scrollY` reads into a smoothed
+  pipeline — one element on raw scroll + one on smoothed scroll = visible seam.
+- **(b) Lusion's no-scroll-jack alternative** (use when cards must stay native-scroll
+  for accessibility): make the canvas `position:absolute`, offset it to `scrollY`
+  every rAF so between-frame scrolls carry the canvas *with* the page — drift becomes
+  edge-clipping, then mask the clipping with **~25% vertical overscan** (render extra
+  pixels top/bottom) or a framebuffer edge-fade. Their tradeoff rule: "drifting is
+  visually disturbing but clipping isn't."
+- **(c) Bare minimum:** read `scrollY` exactly once per rAF tick and derive every
+  reveal/camera value from that single read — never inside scroll handlers.
+
+**2. Weight beats motion.** Oryzo's hero moves with physical inertia, not lerp. For
+premium feel, upgrade key motions (hero object, camera dolly) from
+`cur += (target-cur)*0.09` to a critically-damped spring:
+```js
+vel += (target - cur) * stiffness;   // ~0.08
+vel *= damping;                      // ~0.82
+cur += vel;                          // overshoots slightly, settles like mass
+```
+Keep plain lerp for UI chrome; springs are for things that should feel heavy. Under
+`prefers-reduced-motion`, snap (`cur = target`) and skip inertia entirely.
+
+**3. Travel through depth, not across layers.** Oryzo's scroll dollies the camera
+through true Z-depth toward/around ONE persistent hero object — not sliding 2D
+layers past each other. Map-mode equivalent: exaggerate the zoom component of
+chapter-to-chapter camera moves relative to pan (zoom reads as depth); 3D-mode:
+prefer dolly + slight FOV compression over lateral slides.
+
+**4. One-hero continuity.** A single continuously-present subject (the map, one 3D
+object) that every chapter re-frames, re-lights, and re-scales is the glue that makes
+a scroll story feel like one cinematic shot instead of a slideshow. Resist adding a
+second hero; add angles on the first.
+
+**5. Commit to the bit.** Oryzo sells a cork coaster with the full grammar of an AI
+product launch — spec tables, benchmarks, a "model card". The transferable lesson:
+pick one presentation grammar (product launch, evidence file, field report) and
+execute every section in it; the coherence itself reads as production value.
+
 ## Build checklist
 
 1. Copy the reference folder; rename; clear `media/`; reset `story-data.js` chapters.
@@ -137,6 +188,8 @@ covers the load.
 4. Wire real media into `media/` (web-size images ~1800px; H.264/AAC video; note any
    file that needs consent/legal review before publication).
 5. Verify end-to-end in a real browser: camera math at several scroll positions,
+   **fast-flick scroll on a phone (watch for canvas/DOM drift or edge clipping —
+   see the scroll-sync section)**,
    media loads, editor round-trip (edit → draft → save → reload), empty-save guard.
    Headless Chrome (`--headless=new --dump-dom`, injected self-test that writes
    results into `document.title`) verifies when no interactive browser is available.
