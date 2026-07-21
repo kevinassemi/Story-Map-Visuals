@@ -276,10 +276,20 @@ click covers the load.
 
 ## Award-tier scroll feel (studied from Lusion's Oryzo AI, July 2026)
 
-Patterns distilled from [oryzo.ai](https://oryzo.ai) (Lusion; Awwwards Site of the
-Month Apr 2026 + Developer Award) and Lusion's own engineering note
+Patterns distilled from [oryzo.ai](https://oryzo.ai) (Lusion, Awwwards Site of the
+Month Apr 2026 — note the apex domain only; `www.` does not resolve) and Lusion's
+own engineering note
 [WebGL-Scroll-Sync](https://github.com/lusionltd/WebGL-Scroll-Sync). Adopt these
 inside this skill's zero-dep, single-file philosophy:
+
+> **Sourcing (re-checked 2026-07-20).** Pattern 1 is quoted from Lusion's own
+> repo and is verbatim-accurate. Pattern 5 is confirmed by Lusion's project page
+> (a self-initiated satirical launch for a cork coaster, carried across site +
+> GitHub + Product Hunt + socials). Patterns 2–4 are **our reading of the site,
+> not Lusion-documented** — treat them as house recommendations, not citations.
+> Lusion's BTS series is 7 parts but **only parts 1–3 are published**; parts 4–7
+> (the WebGL/Three.js internals) are not up yet, so nobody outside the studio has
+> the implementation detail. Their published craft notes are summarised below.
 
 **1. Scroll↔rAF desync is THE core problem to design around.** Native scrolling runs
 off the rAF thread; a `position:fixed` canvas that reads `window.scrollY` each frame
@@ -302,9 +312,13 @@ preference for this engine:
 - **(c) Bare minimum:** read `scrollY` exactly once per rAF tick and derive every
   reveal/camera value from that single read — never inside scroll handlers.
 
-**2. Weight beats motion.** Oryzo's hero moves with physical inertia, not lerp. For
-premium feel, upgrade key motions (hero object, camera dolly) from
-`cur += (target-cur)*0.09` to a critically-damped spring:
+**2. Weight beats motion.** Oryzo's hero reads as physical inertia rather than lerp.
+*(Our inference from watching it — Lusion has not published their easing; the
+constants below are ours.)* **Not implemented in either reference engine** — both
+still use `cur += (target-cur)*0.09`; `grep -E "stiffness|damping" reference/engine*`
+returns nothing. Treat this as an available upgrade, not a description of the
+shipped code. For premium feel, upgrade key motions (hero object, camera dolly)
+from that lerp to a critically-damped spring:
 ```js
 vel += (target - cur) * stiffness;   // ~0.08
 vel *= damping;                      // ~0.82
@@ -325,9 +339,37 @@ a scroll story feel like one cinematic shot instead of a slideshow. Resist addin
 second hero; add angles on the first.
 
 **5. Commit to the bit.** Oryzo sells a cork coaster with the full grammar of an AI
-product launch — spec tables, benchmarks, a "model card". The transferable lesson:
-pick one presentation grammar (product launch, evidence file, field report) and
-execute every section in it; the coherence itself reads as production value.
+product launch — spec tables, benchmarks, a "model card". Lusion carried the same
+bit across the site, a GitHub repo, a Product Hunt listing and social — the
+transferable lesson: pick one presentation grammar (product launch, evidence file,
+field report) and execute every section in it, *including the channels around it*;
+the coherence itself reads as production value.
+
+### What Lusion actually published (BTS parts 2–3) — sourced craft notes
+
+Their own write-ups, worth more than reverse-engineering guesses:
+
+- **Design serves content.** ≤4 colours (cream, near-black, muted olive, orange)
+  and as few typefaces as possible, explicitly so the UI does not compete with the
+  renders: *"design cannot constantly ask for attention. Its job is to support the
+  content, not compete with it."* Their words for the rule this skill already
+  enforces on charts and cards.
+- **Believable environment beats abstraction.** They embedded the product in a
+  furnished desk scene rather than a minimal void — the "hero scene as workspace"
+  is what makes a launch page feel narrative instead of templated.
+- **Offline-render fidelity via Gaussian splats, on a budget.** They preserved
+  Houdini + Redshift renders in WebGL as splats — **78,233 on desktop, 44,683 on
+  mobile**, and *only for props and reflections*, not the whole scene. A hybrid
+  scene, not a splat scene. That budget is a useful order-of-magnitude anchor if a
+  story ever wants baked photoreal 3D.
+- **Do not capture along your camera spline.** Rendering the splat source along the
+  exact website camera path produced too many near-identical frames under eased
+  motion; standard hemispherical/spherical camera placement worked better. Directly
+  relevant to `reference/engine-3d/`, which drives a CatmullRom camera spline: the
+  capture rig and the playback rig are different problems.
+- **Warp texture density toward the focus.** On the desk surface the centre ~50% of
+  the area carries ~90% of the texture detail — spend resolution where the camera
+  actually dwells.
 
 ## Build checklist
 
